@@ -1,0 +1,17 @@
+{
+  "name": "BEMA School",
+  "tagline": "ECD and Class 1 to 7",
+  "address": "100 m off the Kapsabet to Nandi Hills road, Nandi County",
+  "phone": "+254 700 000 000",
+  "email": "info@bema-school.example",
+  "whatsapp": "",
+  "mapQuery": "BEMA School Kapsabet Nandi Hills road",
+  "classes": ["PP1", "PP2", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7"],
+  "exams": ["Opener", "Mid-term", "End of term"],
+  "subjects": {
+    "ecd": ["Language Activities", "Mathematical Activities", "Environmental Activities", "Creative Activities", "Religious Activities", "Movement and Play"],
+    "lower": ["English", "Kiswahili", "Mathematics", "Environmental Activities", "Religious Education", "Creative Activities"],
+    "upper": ["English", "Kiswahili", "Mathematics", "Science and Technology", "Social Studies", "Agriculture and Nutrition", "Religious Education", "Creative Arts", "Physical and Health Education"],
+    "junior": ["English", "Kiswahili", "Mathematics", "Integrated Science", "Social Studies", "Agriculture and Nutrition", "Religious Education", "Creative Arts and Sports", "Pre-Technical Studies"]
+  }
+}
