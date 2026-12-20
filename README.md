@@ -92,7 +92,7 @@ Generate a secret in PowerShell: `[Convert]::ToBase64String((1..48 | ForEach-Obj
 Do not set `PORT`; Render sets it. When the deploy finishes, open `https://YOUR-RENDER-NAME.onrender.com/api/health`. It should show `{"ok":true}`.
 
 ### 3. Vercel
-1. Open `vercel.json` and replace `YOUR-RENDER-NAME.onrender.com` with your real Render address. Commit and push to GitHub.
+1. `vercel.json` already points to `bema-schoool.onrender.com`. If your Render address is different, change it there, then commit and push to GitHub.
 2. In Vercel import the same GitHub repo. Framework preset: Other. Leave Build Command empty. `vercel.json` already sets the Output Directory to `public`.
 3. Vercel needs no environment variables.
 

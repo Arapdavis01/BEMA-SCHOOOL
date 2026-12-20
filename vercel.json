@@ -7,4 +7,3 @@
     { "source": "/api/:path*", "destination": "https://bema-schoool.onrender.com/api/:path*" }
   ]
 }
-

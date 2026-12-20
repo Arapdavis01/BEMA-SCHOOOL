@@ -16,6 +16,20 @@ const LEVEL_NAME = { EE: 'Exceeding expectations', ME: 'Meeting expectations', A
 const EXAM_ORDER = ['Opener', 'Mid-term', 'End of term'];
 
 const state = { user: null };
+
+// Password field with a show/hide eye button (inline SVG icons)
+const ICON = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const EYE = ICON('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
+const EYE_OFF = ICON('<path d="M3 3l18 18"/><path d="M10.6 6.1A10.5 10.5 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2"/><path d="M6.7 6.7C3.9 8.5 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>');
+const pw = (label, name, auto, extra = '') => `<label>${label}<span class="pw"><input type="password" name="${name}" autocomplete="${auto}" ${extra} required><button type="button" class="eye" aria-label="Show password" aria-pressed="false">${EYE}</button></span></label>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.eye'); if (!b) return;
+  const input = $('input', b.parentElement), show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  b.innerHTML = show ? EYE_OFF : EYE;
+  b.setAttribute('aria-pressed', String(show));
+  b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+});
 const root = $('#root');
 
 function toast(msg, bad) {
@@ -43,13 +57,13 @@ async function act(btn, fn) {
 function showLogin(msg) {
   document.title = 'Sign in | BEMA School';
   root.innerHTML = `<div class="login-box">
-    <a class="brand" href="/" style="margin-bottom:1.2rem"><img src="/icon.svg" alt="" width="36" height="36">BEMA School</a>
+    <a class="brand" href="/" style="margin-bottom:1.2rem"><img src="/logo.png" alt="" width="40" height="46">BEMA School</a>
     <div class="card"><h1 style="font-size:1.7rem">Sign in</h1>
       <p class="muted">Parents, teachers and the school office.</p>
       ${msg ? `<p class="notice err">${esc(msg)}</p>` : ''}
       <form class="stack" id="lf">
         <label>Phone number or email<input name="identifier" autocomplete="username" required></label>
-        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+        ${pw('Password', 'password', 'current-password')}
         <p class="notice err" id="le" hidden></p>
         <button class="btn" type="submit">Sign in</button>
       </form></div>
@@ -73,7 +87,7 @@ const ROLE_NAME = { admin: 'Administrator', teacher: 'Teacher', parent: 'Parent'
 function renderApp() {
   const nav = NAV[state.user.role];
   root.innerHTML = `<div class="app">
-    <aside class="side"><a class="brand" href="/"><img src="/icon.svg" alt="" width="36" height="36">BEMA School</a>
+    <aside class="side"><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="46">BEMA School</a>
       <nav aria-label="Portal">${nav.map(([k, l]) => `<a href="#/${k}" data-k="${k}">${l}</a>`).join('')}</nav>
       <div class="who">${esc(state.user.name)}<br>${ROLE_NAME[state.user.role]}</div></aside>
     <main class="view" id="view" tabindex="-1"></main></div>`;
@@ -100,8 +114,8 @@ async function account(el) {
     <div class="card" style="max-width:420px"><p><b>${esc(state.user.name)}</b><br><span class="muted">${contact(state.user)}</span></p>
     <h2 style="margin-top:1rem">Change password</h2>
     <form class="stack" id="pf">
-      <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
-      <label>New password (8 or more characters)<input type="password" name="next" minlength="8" autocomplete="new-password" required></label>
+      ${pw('Current password', 'current', 'current-password')}
+      ${pw('New password (8 or more characters)', 'next', 'new-password', 'minlength="8"')}
       <button class="btn" type="submit">Save new password</button></form></div>
     <p style="margin-top:1.5rem"><button class="btn ghost" id="out">Sign out</button></p>`;
   $('#pf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
