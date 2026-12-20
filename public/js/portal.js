@@ -56,8 +56,8 @@ async function act(btn, fn) {
 /* ---------- Sign in ---------- */
 function showLogin(msg) {
   document.title = 'Sign in | BEMA School';
-  root.innerHTML = `<div class="login-box">
-    <a class="brand" href="/" style="margin-bottom:1.2rem"><img src="/logo.png" alt="" width="40" height="46">BEMA School</a>
+  root.innerHTML = `<div class="login-page"><div class="login-box">
+    <a class="login-head" href="/"><img src="/logo.png" alt="" width="76" height="88">BEMA School</a>
     <div class="card"><h1 style="font-size:1.7rem">Sign in</h1>
       <p class="muted">Parents, teachers and the school office.</p>
       ${msg ? `<p class="notice err">${esc(msg)}</p>` : ''}
@@ -67,7 +67,7 @@ function showLogin(msg) {
         <p class="notice err" id="le" hidden></p>
         <button class="btn" type="submit">Sign in</button>
       </form></div>
-    <p style="margin-top:1rem"><a href="/">Back to the school website</a></p></div>`;
+    <a class="login-back" href="/">Back to the school website</a></div></div>`;
   $('#lf').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('button', e.target), err = $('#le'); err.hidden = true; btn.disabled = true;
