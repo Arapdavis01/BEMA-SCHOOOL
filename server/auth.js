@@ -12,12 +12,12 @@ if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
 
 const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role, class_id: u.class_id, must_change: !!u.must_change });
 
-function loadUser(req, res, next) {
+async function loadUser(req, res, next) {
   try {
     const token = req.cookies?.bema_token;
     if (token) {
       const { id } = jwt.verify(token, SECRET);
-      const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+      const u = await db.get('SELECT * FROM users WHERE id = ?', id);
       if (u && u.active) req.user = u;
     }
   } catch { /* invalid or expired token: treat as signed out */ }
@@ -32,11 +32,11 @@ const router = express.Router();
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Too many sign-in attempts. Wait a few minutes and try again.' } });
 
-router.post('/login', loginLimiter, (req, res) => {
+router.post('/login', loginLimiter, async (req, res) => {
   const id = clean(req.body?.identifier, 120);
   const password = String(req.body?.password ?? '');
   if (!id || !password) return bad(res, 'Enter your email or phone number and your password.');
-  const u = db.prepare('SELECT * FROM users WHERE email = lower(?) OR (phone IS NOT NULL AND phone = ?)').get(id, normPhone(id));
+  const u = await db.get('SELECT * FROM users WHERE email = lower(?) OR (phone IS NOT NULL AND phone = ?)', id, normPhone(id));
   if (!u || !u.active || !bcrypt.compareSync(password, u.password_hash)) {
     return bad(res, 'Email, phone number or password is not correct.', 401);
   }
@@ -49,12 +49,12 @@ router.post('/logout', (req, res) => { res.clearCookie('bema_token'); res.json({
 
 router.get('/me', (req, res) => req.user ? res.json({ user: publicUser(req.user) }) : bad(res, 'Not signed in.', 401));
 
-router.post('/password', (req, res) => {
+router.post('/password', async (req, res) => {
   if (!req.user) return bad(res, 'Please sign in.', 401);
   const { current, next } = req.body || {};
   if (!bcrypt.compareSync(String(current ?? ''), req.user.password_hash)) return bad(res, 'Your current password is not correct.');
   if (String(next ?? '').length < 8) return bad(res, 'Use at least 8 characters for the new password.');
-  db.prepare('UPDATE users SET password_hash = ?, must_change = 0 WHERE id = ?').run(bcrypt.hashSync(String(next), 10), req.user.id);
+  await db.run('UPDATE users SET password_hash = ?, must_change = 0 WHERE id = ?', bcrypt.hashSync(String(next), 10), req.user.id);
   res.json({ ok: true });
 });
 

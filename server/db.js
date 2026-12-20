@@ -1,53 +1,69 @@
-const fs = require('fs');
-const path = require('path');
-const Database = require('better-sqlite3');
+const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const school = require('./school.json');
 
-const dataDir = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
-fs.mkdirSync(dataDir, { recursive: true });
-const db = new Database(path.join(dataDir, 'bema.db'));
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is missing. Put your Supabase connection string in the .env file (see README).');
+}
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
+  max: 5,
+});
 
-db.exec(`
+// Small query helpers. Write SQL with ? placeholders; they become $1, $2 ... for Postgres.
+const toPg = (sql) => { let i = 0; return sql.replace(/\?/g, () => '$' + (++i)); };
+const make = (r) => ({
+  all: async (sql, ...p) => (await r.query(toPg(sql), p)).rows,
+  get: async (sql, ...p) => (await r.query(toPg(sql), p)).rows[0],
+  val: async (sql, ...p) => { const row = (await r.query(toPg(sql), p)).rows[0]; return row ? Object.values(row)[0] : undefined; },
+  run: async (sql, ...p) => (await r.query(toPg(sql), p)).rowCount,
+  insert: async (sql, ...p) => (await r.query(toPg(sql) + ' RETURNING id', p)).rows[0].id,
+});
+const db = make(pool);
+db.tx = async (fn) => {
+  const c = await pool.connect();
+  try { await c.query('BEGIN'); const out = await fn(make(c)); await c.query('COMMIT'); return out; }
+  catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; }
+  finally { c.release(); }
+};
+
+const TABLES = ['classes', 'users', 'students', 'results', 'attendance', 'fee_entries', 'news', 'applications', 'messages'];
+const SCHEMA = `
 CREATE TABLE IF NOT EXISTS classes (
-  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, sort INTEGER NOT NULL DEFAULT 0);
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT UNIQUE NOT NULL, sort INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, phone TEXT UNIQUE,
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, phone TEXT UNIQUE,
   role TEXT NOT NULL CHECK (role IN ('admin','teacher','parent')),
   password_hash TEXT NOT NULL, class_id INTEGER REFERENCES classes(id),
   active INTEGER NOT NULL DEFAULT 1, must_change INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS students (
-  id INTEGER PRIMARY KEY, adm_no TEXT UNIQUE NOT NULL, name TEXT NOT NULL, gender TEXT,
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, adm_no TEXT UNIQUE NOT NULL, name TEXT NOT NULL, gender TEXT,
   class_id INTEGER NOT NULL REFERENCES classes(id), parent_id INTEGER REFERENCES users(id),
-  active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  active INTEGER NOT NULL DEFAULT 1, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS results (
-  id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
   subject TEXT NOT NULL, term INTEGER NOT NULL, year INTEGER NOT NULL, exam TEXT NOT NULL,
-  marks REAL NOT NULL, UNIQUE (student_id, subject, term, year, exam));
+  marks DOUBLE PRECISION NOT NULL, UNIQUE (student_id, subject, term, year, exam));
 CREATE TABLE IF NOT EXISTS attendance (
-  id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  date TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('P','A','L')),
-  UNIQUE (student_id, date));
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  date TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('P','A','L')), UNIQUE (student_id, date));
 CREATE TABLE IF NOT EXISTS fee_entries (
-  id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  term INTEGER NOT NULL, year INTEGER NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('charge','payment')),
-  amount REAL NOT NULL CHECK (amount > 0), ref TEXT, note TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  term INTEGER NOT NULL, year INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('charge','payment')),
+  amount DOUBLE PRECISION NOT NULL CHECK (amount > 0), ref TEXT, note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS news (
-  id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL,
-  category TEXT NOT NULL DEFAULT 'News', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'News', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS applications (
-  id INTEGER PRIMARY KEY, child_name TEXT NOT NULL, dob TEXT, gender TEXT,
-  class_applying TEXT NOT NULL, parent_name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT,
-  notes TEXT, status TEXT NOT NULL DEFAULT 'New', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, child_name TEXT NOT NULL, dob TEXT, gender TEXT,
+  class_applying TEXT NOT NULL, parent_name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT, notes TEXT,
+  status TEXT NOT NULL DEFAULT 'New', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS messages (
-  id INTEGER PRIMARY KEY, name TEXT, phone TEXT, email TEXT, message TEXT NOT NULL,
-  handled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')));
-`);
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT, phone TEXT, email TEXT, message TEXT NOT NULL,
+  handled INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+`;
 
 // Phone numbers are stored as 2547XXXXXXXX so "0712 345 678" and "+254712345678" match.
 function normPhone(p) {
@@ -69,16 +85,21 @@ function bandFor(className) {
 }
 const subjectsFor = (className) => school.subjects[bandFor(className)];
 
-// First-run setup: classes and an administrator account.
-const insClass = db.prepare('INSERT OR IGNORE INTO classes (name, sort) VALUES (?, ?)');
-school.classes.forEach((n, i) => insClass.run(n, i));
-
-if (!db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get()) {
-  const email = normEmail(process.env.ADMIN_EMAIL) || 'admin@bema-school.example';
-  const password = process.env.ADMIN_PASSWORD || 'ChangeMe123!';
-  db.prepare("INSERT INTO users (name, email, role, password_hash, must_change) VALUES (?, ?, 'admin', ?, 1)")
-    .run(process.env.ADMIN_NAME || 'School Administrator', email, bcrypt.hashSync(password, 10));
-  console.log(`First run: administrator created. Sign in with ${email} and the ADMIN_PASSWORD from your .env file.`);
+// Runs once at start-up: creates tables, classes and the first administrator.
+async function init() {
+  await pool.query(SCHEMA);
+  // Supabase exposes public tables through its own REST API. Row Level Security with no policies
+  // blocks that route completely. This server connects as the database owner, so it is not affected.
+  for (const t of TABLES) await pool.query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
+  for (const [i, n] of school.classes.entries()) {
+    await db.run('INSERT INTO classes (name, sort) VALUES (?, ?) ON CONFLICT (name) DO NOTHING', n, i);
+  }
+  if (!(await db.get("SELECT 1 FROM users WHERE role = 'admin'"))) {
+    const email = normEmail(process.env.ADMIN_EMAIL) || 'admin@bema-school.example';
+    await db.run("INSERT INTO users (name, email, role, password_hash, must_change) VALUES (?, ?, 'admin', ?, 1)",
+      process.env.ADMIN_NAME || 'School Administrator', email, bcrypt.hashSync(process.env.ADMIN_PASSWORD || 'ChangeMe123!', 10));
+    console.log(`First run: administrator created. Sign in with ${email} and your ADMIN_PASSWORD.`);
+  }
 }
 
-module.exports = { db, school, normPhone, normEmail, bandFor, subjectsFor };
+module.exports = { db, pool, init, school, normPhone, normEmail, bandFor, subjectsFor };
