@@ -53,7 +53,7 @@ router.get('/users', requirePerm('people.view'), async (req, res) => {
 router.post('/users', requirePerm('people.manage'), async (req, res) => {
   const b = req.body || {};
   const name = clean(b.name, 120), email = normEmail(clean(b.email, 120)), phone = normPhone(clean(b.phone, 30));
-  if (!creatable(req.user.role).includes(b.role)) return bad(res, 'You cannot create that kind of account.', 403);
+  if (!creatable(req.user).includes(b.role)) return bad(res, 'You cannot create that kind of account.', 403);
   if (!name || (!email && !phone)) return bad(res, 'Enter a name and an email or phone number.');
   const temp = tempPassword();
   const id = await db.insert('INSERT INTO users (name, email, phone, role, job_title, password_hash, class_id, must_change) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
@@ -65,7 +65,7 @@ router.post('/users', requirePerm('people.manage'), async (req, res) => {
 router.put('/users/:id', requirePerm('people.manage'), async (req, res) => {
   const cur = await db.get('SELECT * FROM users WHERE id = ?', req.params.id);
   if (!cur) return bad(res, 'Person not found.', 404);
-  if (!creatable(req.user.role).includes(cur.role)) return bad(res, 'You cannot change that kind of account.', 403);
+  if (!creatable(req.user).includes(cur.role)) return bad(res, 'You cannot change that kind of account.', 403);
   const b = req.body || {};
   if (b.active === false && cur.id === req.user.id) return bad(res, 'You cannot deactivate your own account.');
   await db.run('UPDATE users SET name = ?, job_title = ?, class_id = ?, active = ? WHERE id = ?',

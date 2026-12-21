@@ -166,6 +166,10 @@ function renderApp() {
 
 async function route() {
   if (!state.user) return;
+  // If the Administrator changed this person's permissions, refresh their menu without them signing in again.
+  api('/auth/me').then(({ user }) => {
+    if (state.user && JSON.stringify(user.permissions) !== JSON.stringify(state.user.permissions)) { state.user = user; renderApp(); }
+  }).catch(() => {});
   let key = location.hash.replace('#/', '') || state.items[0][0];
   if (!state.items.some(([k]) => k === key)) key = state.items[0][0];
   if (state.user.must_change) key = 'account';
@@ -615,12 +619,50 @@ async function finance(el, year = YEAR) {
 }
 
 async function roles(el) {
-  const { roles: rs, permissions } = await api('/roles');
+  const { roles: rs, permissions, editable, lockedRoles } = await api('/roles');
   const short = { admin: 'Admin', director: 'Dir.', manager: 'Mgr.', principal: 'Prin.', headteacher: 'Head', deputy: 'Dep.', bursar: 'Burs.', teacher: 'Tchr.', staff: 'Staff', parent: 'Parent' };
-  el.innerHTML = `<h1>Roles</h1><p class="muted">What each kind of account can do. Accounts are created under Staff and parents.</p>
+  const groups = [...new Set(permissions.map((p) => p.group))];
+  const isChanged = (p, r) => p.roles.includes(r) !== p.defaults.includes(r);
+  const roleChanged = (r) => permissions.some((p) => isChanged(p, r));
+  const anyChanged = rs.some((r) => roleChanged(r.key));
+  const cell = (p, r) => {
+    const on = p.roles.includes(r.key), locked = p.locked || lockedRoles.includes(r.key), ch = isChanged(p, r.key);
+    if (editable && !locked) return `<td class="${ch ? 'changed' : ''}"><input type="checkbox" data-role="${r.key}" data-perm="${p.key}"${on ? ' checked' : ''} aria-label="${esc(r.label)}: ${esc(p.label)}"></td>`;
+    return `<td class="${ch ? 'changed' : ''}${locked ? ' fixed' : ''}">${on ? '<span class="tick" role="img" aria-label="Yes"></span>' : ''}</td>`;
+  };
+  el.innerHTML = `<h1>Roles</h1>
+    <p class="muted">${editable ? 'Tick or untick a box to change what a role can do. The change applies straight away. The Administrator and Parent columns are fixed for safety, and so are two settings: the parent portal and changing roles.'
+      : 'What each kind of account can do. Only the Administrator can change this.'}</p>
     <div class="rolegrid">${rs.map((r) => `<div class="card"><h3>${esc(r.label)}</h3><p>${esc(r.info)}</p><small class="muted">${r.accounts} active ${r.accounts === 1 ? 'account' : 'accounts'}</small></div>`).join('')}</div>
-    <h2>Permissions</h2><div class="tablewrap"><table class="mtable"><thead><tr><th>What it allows</th>${rs.map((r) => `<th title="${esc(r.label)}">${short[r.key]}</th>`).join('')}</tr></thead><tbody>
-    ${permissions.map((p) => `<tr><td>${esc(p.label)}</td>${rs.map((r) => `<td>${p.roles.includes(r.key) ? '<span class="tick" role="img" aria-label="Yes"></span>' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    <h2>Permissions</h2>
+    <div class="toolbar"><span class="legend"><span class="swatch"></span> Different from the default</span>
+      ${editable && anyChanged ? '<button type="button" class="btn ghost small" id="resetall">Reset everything to defaults</button>' : ''}</div>
+    <div class="tablewrap"><table class="mtable"><thead><tr><th>What it allows</th>${rs.map((r) => `<th title="${esc(r.label)}">${short[r.key]}${editable && !lockedRoles.includes(r.key) && roleChanged(r.key) ? `<br><button type="button" class="linkbtn" data-reset-role="${r.key}">Reset</button>` : ''}</th>`).join('')}</tr></thead><tbody>
+    ${groups.map((g) => `<tr class="grouprow"><th colspan="${rs.length + 1}">${esc(g)}</th></tr>` + permissions.filter((p) => p.group === g).map((p) => `<tr><td>${esc(p.label)}</td>${rs.map((r) => cell(p, r)).join('')}</tr>`).join('')).join('')}
+    </tbody></table></div>`;
+  if (!editable) return;
+  const rerender = async () => {
+    const sx = ($('.tablewrap', el) || {}).scrollLeft || 0, sy = window.scrollY;
+    await roles(el); const w = $('.tablewrap', el); if (w) w.scrollLeft = sx; window.scrollTo(0, sy);
+  };
+  $$('input[data-perm]', el).forEach((c) => c.addEventListener('change', async () => {
+    const p = permissions.find((x) => x.key === c.dataset.perm), r = rs.find((x) => x.key === c.dataset.role);
+    if (c.checked && p.sensitive && !confirm(`Give the ${r.label} role this permission?\n\n"${p.label}" gives a lot of power.`)) { c.checked = false; return; }
+    c.disabled = true;
+    try {
+      await api('/roles/permissions', { method: 'PUT', body: { role: r.key, permission: p.key, allowed: c.checked } });
+      toast(`${r.label}: "${p.label}" turned ${c.checked ? 'on' : 'off'}.`); await rerender();
+    } catch (e) { c.checked = !c.checked; c.disabled = false; toast(e.message, true); }
+  }));
+  $$('[data-reset-role]', el).forEach((b) => b.addEventListener('click', () => {
+    const r = rs.find((x) => x.key === b.dataset.resetRole);
+    if (!confirm(`Put the ${r.label} role back to its default permissions?`)) return;
+    act(b, async () => { await api('/roles/reset', { method: 'POST', body: { role: r.key } }); toast(`${r.label} reset to defaults.`); await rerender(); });
+  }));
+  const all = $('#resetall'); if (all) all.addEventListener('click', () => {
+    if (!confirm('Put every role back to its default permissions?')) return;
+    act(all, async () => { await api('/roles/reset', { method: 'POST', body: {} }); toast('All roles reset to defaults.'); await rerender(); });
+  });
 }
 
 async function audit(el) {

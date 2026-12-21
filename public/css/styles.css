@@ -217,3 +217,17 @@ details.add form { margin-top: 1rem; }
   .side nav a[aria-current="page"]::before { left: 28%; right: 28%; top: 0; bottom: auto; width: auto; height: 3px; border-radius: 0 0 3px 3px; }
   .navout { background: transparent; border: 0; color: rgba(255, 255, 255, .82); cursor: pointer; }
 }
+
+/* ===== Editable permissions table ===== */
+:root { --changed: #fff3cf; }
+@media (prefers-color-scheme: dark) { :root { --changed: #3b3314; } }
+.mtable { min-width: 780px; }
+.mtable th:first-child, .mtable td:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); }
+.mtable tr.grouprow th { background: var(--sky); color: var(--green-2); text-align: left; font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; }
+@media (prefers-color-scheme: dark) { .mtable tr.grouprow th { color: var(--sun); } }
+.mtable td input[type=checkbox] { width: 20px; height: 20px; min-height: 0; padding: 0; margin: 0; accent-color: var(--green-2); cursor: pointer; }
+.mtable td.changed { background: var(--changed); }
+.mtable td.fixed .tick { opacity: .45; }
+.linkbtn { padding: 0; background: none; border: 0; color: var(--green-2); font: 600 .72rem var(--body); text-decoration: underline; cursor: pointer; }
+.legend { display: inline-flex; align-items: center; gap: .5rem; font-size: .9rem; color: var(--muted); }
+.swatch { display: inline-block; width: 16px; height: 16px; border-radius: 4px; background: var(--changed); border: 1px solid var(--line); }

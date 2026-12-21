@@ -48,7 +48,9 @@ git push -u origin main
 | Support staff | Security, kitchen and others: notices, visitor book and store use. |
 | Parent | Own children only: marks, attendance, fees and notices. |
 
-The full permission table is in the portal under Roles. To change who can do what, edit `server/permissions.js`.
+The Administrator can change what each role may do in the portal under **Roles**: tick or untick a box and it applies immediately.
+Changes are saved in the database, shown in yellow, and written to the activity log. Reset buttons put a role (or everything) back to the defaults in `server/permissions.js`.
+The Administrator and Parent columns, the parent portal, and changing roles are locked for safety. Other staff see the table but cannot edit it.
 Only the Administrator can create Director, Manager, Principal, Head teacher, Deputy, Bursar and Administrator accounts.
 
 ## Modules

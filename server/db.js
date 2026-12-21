@@ -30,7 +30,7 @@ db.tx = async (fn) => {
 };
 
 const TABLES = ['classes', 'users', 'students', 'results', 'attendance', 'fee_entries', 'news', 'applications', 'messages',
-  'suppliers', 'purchases', 'store_items', 'store_moves', 'visitors', 'incidents', 'staff_attendance', 'audit_log'];
+  'suppliers', 'purchases', 'store_items', 'store_moves', 'visitors', 'incidents', 'staff_attendance', 'audit_log', 'role_permissions'];
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS classes (
   id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT UNIQUE NOT NULL, sort INTEGER NOT NULL DEFAULT 0);
@@ -91,6 +91,8 @@ CREATE TABLE IF NOT EXISTS incidents (
 CREATE TABLE IF NOT EXISTS staff_attendance (
   id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   date TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('P','A','L','V')), UNIQUE (user_id, date));
+CREATE TABLE IF NOT EXISTS role_permissions (
+  role TEXT NOT NULL, permission TEXT NOT NULL, allowed BOOLEAN NOT NULL, PRIMARY KEY (role, permission));
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id INTEGER, user_name TEXT, role TEXT, action TEXT NOT NULL,
   detail TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());

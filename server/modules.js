@@ -1,7 +1,8 @@
 // Operations modules: overview, suppliers, purchases, store, visitors, discipline, staff attendance, finance, roles, activity log.
 const express = require('express');
 const { db, normPhone, normEmail } = require('./db');
-const { ROLES, ROLE_INFO, PERMS, can, requirePerm } = require('./permissions');
+const { ROLES, ROLE_INFO, PERMS, LOCKED_ROLES, LOCKED_PERMS, SENSITIVE, isLocked, rolesFor, can, requirePerm } = require('./permissions');
+const { loadPermissions } = require('./permstore');
 const { audit } = require('./audit');
 const { clean, isDate, bad } = require('./util');
 
@@ -228,9 +229,32 @@ router.get('/finance/summary', requirePerm('finance.view'), async (req, res) => 
 router.get('/roles', requirePerm('roles.view'), async (req, res) => {
   const counts = Object.fromEntries((await db.all('SELECT role, COUNT(*)::int AS n FROM users WHERE active = 1 GROUP BY role')).map((r) => [r.role, r.n]));
   res.json({
+    editable: can(req.user, 'roles.edit'),
+    lockedRoles: LOCKED_ROLES,
     roles: Object.keys(ROLES).map((k) => ({ key: k, label: ROLES[k], info: ROLE_INFO[k], accounts: counts[k] || 0 })),
-    permissions: Object.entries(PERMS).map(([key, [label, roles]]) => ({ key, label, roles })),
+    permissions: Object.entries(PERMS).map(([key, [label, defaults, group]]) => ({
+      key, label, group, defaults, roles: rolesFor(key), locked: LOCKED_PERMS.includes(key), sensitive: SENSITIVE.includes(key) })),
   });
+});
+router.put('/roles/permissions', requirePerm('roles.edit'), async (req, res) => {
+  const { role, permission, allowed } = req.body || {};
+  if (!ROLES[role] || !PERMS[permission]) return bad(res, 'Unknown role or permission.');
+  if (isLocked(role, permission)) return bad(res, 'This setting is fixed for safety and cannot be changed.');
+  const isDefault = PERMS[permission][1].includes(role);
+  if (!!allowed === isDefault) await db.run('DELETE FROM role_permissions WHERE role = ? AND permission = ?', role, permission);
+  else await db.run(`INSERT INTO role_permissions (role, permission, allowed) VALUES (?, ?, ?)
+    ON CONFLICT (role, permission) DO UPDATE SET allowed = excluded.allowed`, role, permission, !!allowed);
+  await loadPermissions();
+  await audit(req, 'role_permission_changed', `${ROLES[role]}: ${PERMS[permission][0]} turned ${allowed ? 'on' : 'off'}`);
+  res.json({ ok: true });
+});
+router.post('/roles/reset', requirePerm('roles.edit'), async (req, res) => {
+  const role = req.body?.role;
+  if (role && !ROLES[role]) return bad(res, 'Unknown role.');
+  if (role) await db.run('DELETE FROM role_permissions WHERE role = ?', role); else await db.run('DELETE FROM role_permissions');
+  await loadPermissions();
+  await audit(req, 'role_permissions_reset', role ? ROLES[role] : 'All roles');
+  res.json({ ok: true });
 });
 router.get('/audit', requirePerm('audit.view'), async (req, res) => {
   const q = clean(req.query.q, 60) || null, like = q ? `%${q}%` : null;

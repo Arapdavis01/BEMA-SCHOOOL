@@ -13,7 +13,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
 }
 
 const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role, role_label: ROLES[u.role], job_title: u.job_title,
-  class_id: u.class_id, must_change: !!u.must_change, permissions: permsOf(u.role), creatable: creatable(u.role) });
+  class_id: u.class_id, must_change: !!u.must_change, permissions: permsOf(u.role), creatable: creatable(u) });
 
 async function loadUser(req, res, next) {
   try {
