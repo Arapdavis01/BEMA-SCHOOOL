@@ -32,6 +32,40 @@ const ICON = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none"
 const EYE = ICON('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
 const EYE_OFF = ICON('<path d="M3 3l18 18"/><path d="M10.6 6.1A10.5 10.5 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2"/><path d="M6.7 6.7C3.9 8.5 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>');
 const LOGOUT = ICON('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>');
+const NAVICON = {
+  overview: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  children: '<circle cx="9" cy="7" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2a5 5 0 0 1 4.5 5"/>',
+  students: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5"/>',
+  people: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 17c.5-2 2-3 3.5-3s3 1 3.5 3"/><path d="M15 9h3M15 13h3"/>',
+  staffatt: '<rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 3v3M16 3v3"/><path d="M9 15l2 2 4-4"/>',
+  applications: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  messages: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  news: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  class: '<path d="M2 5.5C4 4.5 7 4.5 12 7c5-2.5 8-2.5 10-1.5V19c-2-1-5-1-10 1.5C7 18 4 18 2 19z"/><path d="M12 7v13"/>',
+  attendance: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 13l2 2 4-4"/>',
+  marks: '<path d="M4 20h16"/><rect x="5" y="11" width="3.5" height="7" rx=".5"/><rect x="10.25" y="6" width="3.5" height="12" rx=".5"/><rect x="15.5" y="9" width="3.5" height="9" rx=".5"/>',
+  discipline: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16.5v.01"/>',
+  fees: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+  finance: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  purchases: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a1 1 0 0 0 1 .8h8.8a1 1 0 0 0 1-.8L20 7H6"/>',
+  suppliers: '<rect x="2" y="6" width="12" height="10" rx="1"/><path d="M14 9h4l3 3.5V16h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>',
+  store: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  visitors: '<path d="M4 21h16M6 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17"/><path d="M13 12v.01"/>',
+  roles: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  audit: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+};
+const navIcon = (k) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAVICON[k] || ''}</svg>`;
+const CHEVRON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const initials = (n) => String(n).split(/\s+/).filter((w) => w && !/^(mr|mrs|ms|dr|prof)\.?$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+const closedGroups = () => { try { return JSON.parse(localStorage.getItem('bema_nav_closed') || '[]'); } catch { return []; } };
+const saveClosed = (a) => { try { localStorage.setItem('bema_nav_closed', JSON.stringify(a)); } catch { /* storage unavailable */ } };
+document.addEventListener('click', (e) => {
+  const h = e.target.closest('.navhead'); if (!h) return;
+  const open = h.getAttribute('aria-expanded') === 'true';
+  h.setAttribute('aria-expanded', String(!open)); h.nextElementSibling.hidden = open;
+  const closed = closedGroups().filter((g) => g !== h.dataset.group); if (open) closed.push(h.dataset.group); saveClosed(closed);
+});
 const pw = (label, name, auto, extra = '') => `<label>${label}<span class="pw"><input type="password" name="${name}" autocomplete="${auto}" ${extra} required><button type="button" class="eye" aria-label="Show password" aria-pressed="false">${EYE}</button></span></label>`;
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.eye'); if (!b) return;
@@ -116,12 +150,15 @@ const NAV = [
 
 function renderApp() {
   state.items = NAV.filter(([, , perm]) => !perm || [].concat(perm).some(can));
-  const groups = [...new Set(state.items.map((i) => i[3]))];
-  const links = groups.map((g) => `<p class="navhead">${g}</p>` + state.items.filter((i) => i[3] === g).map(([k, l]) => `<a href="#/${k}" data-k="${k}">${l}</a>`).join('')).join('');
+  const groups = [...new Set(state.items.map((i) => i[3]))], closed = closedGroups();
+  const links = groups.map((g) => `<section class="navgroup${groups.length === 1 ? ' single' : ''}">
+    <button type="button" class="navhead" data-group="${g}" aria-expanded="${!closed.includes(g)}">${g}${CHEVRON}</button>
+    <div class="navlinks"${closed.includes(g) ? ' hidden' : ''}>${state.items.filter((i) => i[3] === g).map(([k, l]) => `<a href="#/${k}" data-k="${k}">${navIcon(k)}<span>${l}</span></a>`).join('')}</div></section>`).join('');
   root.innerHTML = `<div class="app">
-    <aside class="side"><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="46">BEMA School</a>
-      <nav aria-label="Portal">${links}<button type="button" class="navout" data-signout>${LOGOUT}Sign out</button></nav>
-      <div class="who"><b>${esc(state.user.name)}</b><span>${esc(state.user.job_title || state.user.role_label)}</span>
+    <aside class="side"><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="46"><span class="brand-text"><b>BEMA School</b><small>School portal</small></span></a>
+      <nav aria-label="Portal">${links}<button type="button" class="navout" data-signout>${LOGOUT}<span>Sign out</span></button></nav>
+      <div class="who"><div class="whocard"><span class="avatar" aria-hidden="true">${esc(initials(state.user.name))}</span>
+        <span class="whoinfo"><b>${esc(state.user.name)}</b><span>${esc(state.user.job_title || state.user.role_label)}</span></span></div>
         <button type="button" class="signout" data-signout>${LOGOUT}Sign out</button></div></aside>
     <main class="view" id="view" tabindex="-1"></main></div>`;
   window.onhashchange = route; route();
@@ -133,6 +170,8 @@ async function route() {
   if (!state.items.some(([k]) => k === key)) key = state.items[0][0];
   if (state.user.must_change) key = 'account';
   $$('.side nav a').forEach((a) => (a.dataset.k === key ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  const cur = $('.side nav a[aria-current="page"]'), box = cur && cur.closest('.navlinks');
+  if (box && box.hidden) { box.hidden = false; box.previousElementSibling.setAttribute('aria-expanded', 'true'); }
   document.title = state.items.find(([k]) => k === key)[1] + ' | BEMA School';
   const el = $('#view'); el.innerHTML = '<p class="empty">Loading.</p>';
   try { await VIEWS[key](el); } catch (e) { el.innerHTML = `<p class="notice err">${esc(e.message)}</p>`; }
