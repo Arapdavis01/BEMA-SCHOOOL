@@ -1,10 +1,10 @@
 const express = require('express');
 const { db } = require('./db');
-const { requireRole } = require('./auth');
+const { requirePerm } = require('./permissions');
 const { bad } = require('./util');
 
 const router = express.Router();
-router.use(requireRole('parent'));
+router.use(requirePerm('parent.portal'));
 
 const child = (req) => db.get('SELECT s.*, c.name AS class_name FROM students s JOIN classes c ON c.id = s.class_id WHERE s.id = ? AND s.parent_id = ? AND s.active = 1',
   req.params.id, req.user.id);

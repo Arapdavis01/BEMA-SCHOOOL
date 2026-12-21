@@ -5,22 +5,33 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const money = (n) => 'KES ' + Math.round(Number(n || 0)).toLocaleString('en-KE');
 const YEAR = new Date().getFullYear();
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const fmtTime = (d) => (d ? new Date(d).toLocaleString('en-KE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const fd = (form) => Object.fromEntries(new FormData(form).entries());
 const opts = (arr, sel = '', v = 'id', l = 'name') => arr.map((o) => `<option value="${esc(o[v])}"${String(o[v]) === String(sel) ? ' selected' : ''}>${esc(o[l])}</option>`).join('');
+const strOpts = (arr, sel = '') => arr.map((o) => `<option${o === sel ? ' selected' : ''}>${esc(o)}</option>`).join('');
 const termOpts = (sel, all) => (all ? `<option value="0"${sel == 0 ? ' selected' : ''}>All terms</option>` : '') + [1, 2, 3].map((t) => `<option value="${t}"${t == sel ? ' selected' : ''}>Term ${t}</option>`).join('');
-const contact = (p) => p.phone ? `+${esc(p.phone)}` : esc(p.email || '');
+const contact = (p) => (p.phone ? `+${esc(p.phone)}` : esc(p.email || ''));
+const badge = (s) => `<span class="badge st-${esc(String(s).replace(/\s/g, ''))}">${esc(s)}</span>`;
+const empty = (msg) => `<p class="empty">${msg}</p>`;
 
 // CBC performance levels for primary marks (adjust the cut-offs here if the school uses different ones)
 const level = (m) => (m >= 75 ? 'EE' : m >= 50 ? 'ME' : m >= 30 ? 'AE' : 'BE');
 const LEVEL_NAME = { EE: 'Exceeding expectations', ME: 'Meeting expectations', AE: 'Approaching expectations', BE: 'Below expectations' };
 const EXAM_ORDER = ['Opener', 'Mid-term', 'End of term'];
+const ROLE_PLURAL = { admin: 'Administrators', director: 'Directors', manager: 'Managers', principal: 'Principals', headteacher: 'Head teachers', deputy: 'Deputy head teachers', bursar: 'Bursars', teacher: 'Teachers', staff: 'Support staff', parent: 'Parents' };
+const ROLE_LABEL = { admin: 'Administrator', director: 'Director', manager: 'Manager', principal: 'Principal', headteacher: 'Head teacher', deputy: 'Deputy head teacher', bursar: 'Bursar', teacher: 'Teacher', staff: 'Support staff', parent: 'Parent' };
+const ROLE_ORDER = ['director', 'manager', 'principal', 'headteacher', 'deputy', 'bursar', 'teacher', 'staff', 'parent', 'admin'];
 
-const state = { user: null };
+const state = { user: null, items: [] };
+const can = (p) => !!state.user && state.user.permissions.includes(p);
+const root = $('#root');
 
 // Password field with a show/hide eye button (inline SVG icons)
 const ICON = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const EYE = ICON('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
 const EYE_OFF = ICON('<path d="M3 3l18 18"/><path d="M10.6 6.1A10.5 10.5 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2"/><path d="M6.7 6.7C3.9 8.5 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>');
+const LOGOUT = ICON('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>');
 const pw = (label, name, auto, extra = '') => `<label>${label}<span class="pw"><input type="password" name="${name}" autocomplete="${auto}" ${extra} required><button type="button" class="eye" aria-label="Show password" aria-pressed="false">${EYE}</button></span></label>`;
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.eye'); if (!b) return;
@@ -30,7 +41,7 @@ document.addEventListener('click', (e) => {
   b.setAttribute('aria-pressed', String(show));
   b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
 });
-const root = $('#root');
+document.addEventListener('click', (e) => { if (e.target.closest('[data-signout]')) signOut(); });
 
 function toast(msg, bad) {
   const t = document.createElement('div');
@@ -52,6 +63,7 @@ async function act(btn, fn) {
   try { await fn(); } catch (e) { toast(e.message, true); }
   if (btn && btn.isConnected) btn.disabled = false;
 }
+async function signOut() { await api('/auth/logout', { method: 'POST' }).catch(() => {}); state.user = null; location.hash = ''; showLogin(); }
 
 /* ---------- Sign in ---------- */
 function showLogin(msg) {
@@ -59,7 +71,7 @@ function showLogin(msg) {
   root.innerHTML = `<div class="login-page"><div class="login-box">
     <a class="login-head" href="/"><img src="/logo.png" alt="" width="76" height="88">BEMA School</a>
     <div class="card"><h1 style="font-size:1.7rem">Sign in</h1>
-      <p class="muted">Parents, teachers and the school office.</p>
+      <p class="muted">Parents, teachers and school staff.</p>
       ${msg ? `<p class="notice err">${esc(msg)}</p>` : ''}
       <form class="stack" id="lf">
         <label>Phone number or email<input name="identifier" autocomplete="username" required></label>
@@ -70,38 +82,58 @@ function showLogin(msg) {
     <a class="login-back" href="/">Back to the school website</a></div></div>`;
   $('#lf').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = $('button', e.target), err = $('#le'); err.hidden = true; btn.disabled = true;
+    const btn = $('button[type=submit]', e.target), err = $('#le'); err.hidden = true; btn.disabled = true;
     try { state.user = (await api('/auth/login', { method: 'POST', body: fd(e.target) })).user; renderApp(); }
     catch (ex) { err.textContent = ex.message; err.hidden = false; btn.disabled = false; }
   });
 }
 
-/* ---------- App shell ---------- */
-const NAV = {
-  admin: [['overview', 'Overview'], ['students', 'Students'], ['people', 'Staff and parents'], ['applications', 'Applications'], ['messages', 'Messages'], ['fees', 'Fees'], ['news', 'News'], ['account', 'Account']],
-  teacher: [['class', 'My class'], ['attendance', 'Attendance'], ['marks', 'Marks'], ['account', 'Account']],
-  parent: [['children', 'My children'], ['notices', 'Notices'], ['account', 'Account']],
-};
-const ROLE_NAME = { admin: 'Administrator', teacher: 'Teacher', parent: 'Parent' };
+/* ---------- App shell: menu is built from the person's permissions ---------- */
+// [key, label, permission(s) needed (none = everybody), sidebar group]
+const NAV = [
+  ['overview', 'Overview', 'dashboard', 'School'],
+  ['children', 'My children', 'parent.portal', 'School'],
+  ['students', 'Students', 'students.view', 'School'],
+  ['people', 'Staff and parents', 'people.view', 'School'],
+  ['staffatt', 'Staff attendance', 'staffatt.view', 'School'],
+  ['applications', 'Applications', 'applications.view', 'School'],
+  ['messages', 'Messages', 'messages.view', 'School'],
+  ['news', 'Notices', null, 'School'],
+  ['class', 'My class', 'class.work', 'Classroom'],
+  ['attendance', 'Attendance', 'class.work', 'Classroom'],
+  ['marks', 'Marks', 'class.work', 'Classroom'],
+  ['discipline', 'Discipline', ['discipline.view', 'discipline.report'], 'Classroom'],
+  ['fees', 'Fees', 'fees.view', 'Money'],
+  ['finance', 'Finance', 'finance.view', 'Money'],
+  ['purchases', 'Purchases', ['purchases.view', 'purchases.request'], 'Money'],
+  ['suppliers', 'Suppliers', 'suppliers.view', 'Operations'],
+  ['store', 'Store', 'store.view', 'Operations'],
+  ['visitors', 'Visitors', 'visitors.view', 'Operations'],
+  ['roles', 'Roles', 'roles.view', 'System'],
+  ['audit', 'Activity log', 'audit.view', 'System'],
+  ['account', 'Account', null, 'System'],
+];
 
 function renderApp() {
-  const nav = NAV[state.user.role];
+  state.items = NAV.filter(([, , perm]) => !perm || [].concat(perm).some(can));
+  const groups = [...new Set(state.items.map((i) => i[3]))];
+  const links = groups.map((g) => `<p class="navhead">${g}</p>` + state.items.filter((i) => i[3] === g).map(([k, l]) => `<a href="#/${k}" data-k="${k}">${l}</a>`).join('')).join('');
   root.innerHTML = `<div class="app">
     <aside class="side"><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="46">BEMA School</a>
-      <nav aria-label="Portal">${nav.map(([k, l]) => `<a href="#/${k}" data-k="${k}">${l}</a>`).join('')}</nav>
-      <div class="who">${esc(state.user.name)}<br>${ROLE_NAME[state.user.role]}</div></aside>
+      <nav aria-label="Portal">${links}<button type="button" class="navout" data-signout>${LOGOUT}Sign out</button></nav>
+      <div class="who"><b>${esc(state.user.name)}</b><span>${esc(state.user.job_title || state.user.role_label)}</span>
+        <button type="button" class="signout" data-signout>${LOGOUT}Sign out</button></div></aside>
     <main class="view" id="view" tabindex="-1"></main></div>`;
   window.onhashchange = route; route();
 }
 
 async function route() {
   if (!state.user) return;
-  const nav = NAV[state.user.role];
-  let key = location.hash.replace('#/', '') || nav[0][0];
-  if (!nav.some(([k]) => k === key)) key = nav[0][0];
+  let key = location.hash.replace('#/', '') || state.items[0][0];
+  if (!state.items.some(([k]) => k === key)) key = state.items[0][0];
   if (state.user.must_change) key = 'account';
   $$('.side nav a').forEach((a) => (a.dataset.k === key ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  document.title = nav.find(([k]) => k === key)[1] + ' | BEMA School';
+  document.title = state.items.find(([k]) => k === key)[1] + ' | BEMA School';
   const el = $('#view'); el.innerHTML = '<p class="empty">Loading.</p>';
   try { await VIEWS[key](el); } catch (e) { el.innerHTML = `<p class="notice err">${esc(e.message)}</p>`; }
 }
@@ -111,69 +143,76 @@ const reload = () => route();
 async function account(el) {
   el.innerHTML = `<h1>Account</h1>
     ${state.user.must_change ? '<p class="notice err">Choose a new password before you continue.</p>' : ''}
-    <div class="card" style="max-width:420px"><p><b>${esc(state.user.name)}</b><br><span class="muted">${contact(state.user)}</span></p>
+    <div class="card" style="max-width:420px"><p><b>${esc(state.user.name)}</b><br><span class="muted">${esc(state.user.role_label)}${state.user.job_title ? ', ' + esc(state.user.job_title) : ''}<br>${contact(state.user)}</span></p>
     <h2 style="margin-top:1rem">Change password</h2>
     <form class="stack" id="pf">
       ${pw('Current password', 'current', 'current-password')}
       ${pw('New password (8 or more characters)', 'next', 'new-password', 'minlength="8"')}
       <button class="btn" type="submit">Save new password</button></form></div>
-    <p style="margin-top:1.5rem"><button class="btn ghost" id="out">Sign out</button></p>`;
-  $('#pf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
-    await api('/auth/password', { method: 'POST', body: fd(e.target) }); state.user.must_change = false; toast('Password saved.'); location.hash = '#/' + NAV[state.user.role][0][0]; reload(); }); });
-  $('#out').addEventListener('click', async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); state.user = null; showLogin(); });
+    <p style="margin-top:1.5rem"><button type="button" class="btn ghost" data-signout>Sign out</button></p>`;
+  $('#pf').addEventListener('submit', (e) => { e.preventDefault(); act($('button[type=submit]', e.target), async () => {
+    await api('/auth/password', { method: 'POST', body: fd(e.target) }); state.user.must_change = false; toast('Password saved.'); location.hash = '#/' + state.items[0][0]; reload(); }); });
 }
 
-function newsList(items) {
-  return items.length ? `<div class="news-list">${items.map((n) => `<article class="news-item">
-    <div><span class="tag">${esc(n.category)}</span><br><small class="muted">${esc(n.created_at.slice(0, 10))}</small></div>
-    <div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p></div></article>`).join('')}</div>` : '<p class="empty">No notices yet.</p>';
+async function news(el) {
+  const manage = can('news.manage'), list = await api('/news');
+  el.innerHTML = `<h1>Notices</h1>${manage ? `<details class="add"><summary>Post news, an event or a notice</summary><form class="stack" id="nf">
+    <div class="row2"><label>Title<input name="title" required></label><label>Type<select name="category"><option>News</option><option>Event</option><option>Notice</option></select></label></div>
+    <label>Text<textarea name="body" required></textarea></label><button class="btn" type="submit">Publish</button></form></details>` : ''}
+    ${list.length ? `<div class="news-list">${list.map((n) => `<article class="news-item"><div><span class="tag">${esc(n.category)}</span><br><small class="muted">${esc(fmtDate(n.created_at))}</small></div>
+      <div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p>${manage ? `<button class="btn danger small" data-del="${n.id}">Delete</button>` : ''}</div></article>`).join('')}</div>` : empty('No notices yet.')}`;
+  if (manage) {
+    $('#nf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => { await api('/admin/news', { method: 'POST', body: fd(e.target) }); toast('Published.'); reload(); }); });
+    $$('[data-del]', el).forEach((b) => b.addEventListener('click', () => { if (!confirm('Delete this post?')) return;
+      act(b, async () => { await api('/admin/news/' + b.dataset.del, { method: 'DELETE' }); reload(); }); }));
+  }
 }
-async function notices(el) { el.innerHTML = '<h1>Notices</h1>' + newsList(await api('/news')); }
 
-/* ---------- Administrator ---------- */
+/* ---------- Leadership and office ---------- */
 async function overview(el) {
-  const [s, apps] = await Promise.all([api('/admin/summary'), api('/admin/applications')]);
-  const tile = (n, l) => `<div class="tile"><b>${n}</b>${l}</div>`;
-  el.innerHTML = `<h1>Overview</h1><div class="tiles">
-    ${tile(s.students, 'Students')}${tile(s.teachers, 'Teachers')}${tile(s.parents, 'Parent accounts')}
-    ${tile(s.newApplications, 'New applications')}${tile(s.openMessages, 'Open messages')}${tile(money(s.outstanding), 'Fees owed, all terms')}</div>
-    <h2>Latest applications</h2>${appTable(apps.slice(0, 5), false)}`;
+  const { tiles } = await api('/overview');
+  const apps = can('applications.view') ? await api('/admin/applications') : [];
+  el.innerHTML = `<h1>Overview</h1><p class="muted">Signed in as ${esc(state.user.role_label)}.</p>
+    <div class="tiles">${tiles.map((t) => `<div class="tile"><b>${t.money ? money(t.value) : t.value}</b>${esc(t.label)}</div>`).join('')}</div>
+    ${apps.length ? `<h2>Latest applications</h2>${appTable(apps.slice(0, 5), false)}` : ''}`;
 }
 
 function appTable(apps, editable) {
-  if (!apps.length) return '<p class="empty">No applications yet.</p>';
+  if (!apps.length) return empty('No applications yet.');
   return `<div class="tablewrap"><table><thead><tr><th>Received</th><th>Child</th><th>Class</th><th>Parent</th><th>Status</th></tr></thead><tbody>
-    ${apps.map((a) => `<tr><td>${esc(a.created_at.slice(0, 10))}</td>
+    ${apps.map((a) => `<tr><td>${esc(fmtDate(a.created_at))}</td>
       <td>${esc(a.child_name)}<br><small class="muted">${esc([a.gender, a.dob].filter(Boolean).join(', '))}</small></td><td>${esc(a.class_applying)}</td>
       <td>${esc(a.parent_name)}<br><a href="tel:+${esc(a.phone)}">+${esc(a.phone)}</a>${a.email ? `<br><small>${esc(a.email)}</small>` : ''}${a.notes ? `<br><small class="muted">${esc(a.notes)}</small>` : ''}</td>
-      <td>${editable ? `<select data-app="${a.id}" aria-label="Status for ${esc(a.child_name)}">${['New', 'Contacted', 'Admitted', 'Declined'].map((s) => `<option${s === a.status ? ' selected' : ''}>${s}</option>`).join('')}</select>` : esc(a.status)}</td></tr>`).join('')}
+      <td>${editable ? `<select data-app="${a.id}" aria-label="Status for ${esc(a.child_name)}">${strOpts(['New', 'Contacted', 'Admitted', 'Declined'], a.status)}</select>` : esc(a.status)}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 async function applications(el) {
-  el.innerHTML = '<h1>Applications</h1>' + appTable(await api('/admin/applications'), true);
+  el.innerHTML = '<h1>Applications</h1>' + appTable(await api('/admin/applications'), can('applications.manage'));
   $$('[data-app]', el).forEach((s) => s.addEventListener('change', () => act(s, async () => {
     await api('/admin/applications/' + s.dataset.app, { method: 'PATCH', body: { status: s.value } }); toast('Status saved.'); })));
 }
 
 async function students(el) {
-  const [list, classes, parents] = await Promise.all([api('/admin/students'), api('/admin/classes'), api('/admin/users?role=parent')]);
+  const manage = can('students.manage');
+  const [list, classes, parents] = await Promise.all([api('/admin/students'), api('/admin/classes'), manage ? api('/admin/users?role=parent') : []]);
   const plist = parents.filter((p) => p.active).map((p) => ({ id: p.id, name: `${p.name} (${p.phone ? '+' + p.phone : p.email})` }));
   el.innerHTML = `<h1>Students</h1>
-    <details class="add"><summary>Add a student</summary><form class="stack" id="sf">
+    ${manage ? `<details class="add"><summary>Add a student</summary><form class="stack" id="sf">
       <div class="row2"><label>Full name<input name="name" required></label><label>Admission number (optional)<input name="adm_no"></label></div>
       <div class="row2"><label>Class<select name="class_id" required>${opts(classes)}</select></label>
         <label>Gender<select name="gender"><option value="">Not set</option><option>Girl</option><option>Boy</option></select></label></div>
       <label>Parent account<select name="parent_id"><option value="">Not linked yet</option>${opts(plist)}</select></label>
-      <button class="btn" type="submit">Add student</button></form></details>
+      <button class="btn" type="submit">Add student</button></form></details>` : ''}
     <div class="toolbar"><label>Show<select id="cf"><option value="">All classes</option>${opts(classes)}</select></label></div>
     <div class="tablewrap" id="tb"></div>`;
   const draw = () => {
     const f = $('#cf').value, rows = list.filter((s) => !f || String(s.class_id) === f);
-    $('#tb').innerHTML = rows.length ? `<table><thead><tr><th>Adm no</th><th>Name</th><th>Class</th><th>Parent</th><th></th></tr></thead><tbody>
-      ${rows.map((s) => `<tr><td>${esc(s.adm_no)}</td><td>${esc(s.name)}</td>
+    $('#tb').innerHTML = rows.length ? `<table><thead><tr><th>Adm no</th><th>Name</th><th>Class</th><th>Parent</th>${manage ? '<th></th>' : ''}</tr></thead><tbody>
+      ${rows.map((s) => manage ? `<tr><td>${esc(s.adm_no)}</td><td>${esc(s.name)}</td>
         <td><select data-sid="${s.id}" data-f="class_id" aria-label="Class for ${esc(s.name)}">${opts(classes, s.class_id)}</select></td>
         <td><select data-sid="${s.id}" data-f="parent_id" aria-label="Parent of ${esc(s.name)}"><option value="">Not linked</option>${opts(plist, s.parent_id)}</select></td>
-        <td><button class="btn danger small" data-arch="${s.id}">Archive</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">No students here yet.</p>';
+        <td><button class="btn danger small" data-arch="${s.id}">Archive</button></td></tr>`
+        : `<tr><td>${esc(s.adm_no)}</td><td>${esc(s.name)}</td><td>${esc(s.class_name)}</td><td>${esc(s.parent_name || '')}</td></tr>`).join('')}</tbody></table>` : empty('No students here yet.');
     $$('[data-sid]', el).forEach((s) => s.addEventListener('change', () => act(s, async () => {
       await api('/admin/students/' + s.dataset.sid, { method: 'PUT', body: { [s.dataset.f]: s.value } }); toast('Saved.');
       const st = list.find((x) => x.id == s.dataset.sid); st[s.dataset.f] = s.value ? Number(s.value) : null; })));
@@ -182,60 +221,66 @@ async function students(el) {
       act(b, async () => { await api('/admin/students/' + b.dataset.arch, { method: 'PUT', body: { active: false } }); toast('Student archived.'); reload(); }); }));
   };
   $('#cf').addEventListener('change', draw); draw();
-  $('#sf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
+  if (manage) $('#sf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
     const r = await api('/admin/students', { method: 'POST', body: fd(e.target) }); toast('Student added, admission number ' + r.adm_no + '.'); reload(); }); });
 }
 
 async function people(el, note) {
+  const manage = can('people.manage'), mayTouch = (u) => manage && state.user.creatable.includes(u.role);
   const [users, classes] = await Promise.all([api('/admin/users'), api('/admin/classes')]);
-  const table = (role) => {
-    const rows = users.filter((u) => u.role === role);
-    return rows.length ? `<div class="tablewrap"><table><thead><tr><th>Name</th><th>Login</th><th>${role === 'teacher' ? 'Class' : 'Children'}</th><th></th></tr></thead><tbody>
-      ${rows.map((u) => `<tr><td>${esc(u.name)}${u.active ? '' : ' <small class="muted">(inactive)</small>'}</td><td>${contact(u)}</td>
-        <td>${role === 'teacher' ? `<select data-uid="${u.id}" aria-label="Class for ${esc(u.name)}"><option value="">None</option>${opts(classes, u.class_id)}</select>` : u.children}</td>
-        <td><button class="btn ghost small" data-reset="${u.id}" data-n="${esc(u.name)}">Reset password</button>
-            <button class="btn ghost small" data-act="${u.id}" data-on="${u.active ? 1 : 0}">${u.active ? 'Deactivate' : 'Activate'}</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Nobody added yet.</p>';
-  };
-  el.innerHTML = `<h1>Staff and parents</h1>
-    ${note ? `<p class="notice">${note}</p>` : ''}
-    <details class="add"><summary>Add a teacher or parent</summary><form class="stack" id="uf">
-      <div class="row2"><label>Full name<input name="name" required></label><label>Role<select name="role" id="role"><option value="parent">Parent</option><option value="teacher">Teacher</option></select></label></div>
+  const detail = (u) => u.role === 'teacher'
+    ? (mayTouch(u) ? `<select data-uid="${u.id}" aria-label="Class for ${esc(u.name)}"><option value="">No class</option>${opts(classes, u.class_id)}</select>` : esc(u.class_name || 'No class'))
+    : u.role === 'parent' ? `${u.children} ${u.children === 1 ? 'child' : 'children'}` : esc(u.job_title || '');
+  const table = (rows) => `<div class="tablewrap"><table><thead><tr><th>Name</th><th>Role or class</th><th>Login</th>${manage ? '<th></th>' : ''}</tr></thead><tbody>
+    ${rows.map((u) => `<tr><td>${esc(u.name)}${u.active ? '' : ' <small class="muted">(inactive)</small>'}</td><td>${detail(u)}</td><td>${contact(u)}</td>
+      ${manage ? `<td>${mayTouch(u) ? `<button class="btn ghost small" data-reset="${u.id}" data-n="${esc(u.name)}">Reset password</button>
+        ${u.id !== state.user.id ? `<button class="btn ghost small" data-act="${u.id}" data-on="${u.active ? 1 : 0}">${u.active ? 'Deactivate' : 'Activate'}</button>` : ''}` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+  const groups = ROLE_ORDER.map((r) => [r, users.filter((u) => u.role === r)]).filter(([, rows]) => rows.length);
+  el.innerHTML = `<h1>Staff and parents</h1>${note ? `<p class="notice">${note}</p>` : ''}
+    ${manage ? `<details class="add"><summary>Add an account</summary><form class="stack" id="uf">
+      <div class="row2"><label>Full name<input name="name" required></label>
+        <label>Role<select name="role" id="role">${state.user.creatable.map((r) => `<option value="${r}">${ROLE_LABEL[r]}</option>`).join('')}</select></label></div>
       <div class="row2"><label>Phone number<input name="phone" type="tel" placeholder="0712 345 678"></label><label>Email<input name="email" type="email"></label></div>
+      <label id="jt">Job title (for example Security guard, Cook, Accountant)<input name="job_title"></label>
       <label id="cl" hidden>Class taught<select name="class_id"><option value="">None</option>${opts(classes)}</select></label>
-      <button class="btn" type="submit">Create account</button></form></details>
-    <h2>Teachers</h2>${table('teacher')}<h2>Parents</h2>${table('parent')}`;
-  $('#role').addEventListener('change', (e) => { $('#cl').hidden = e.target.value !== 'teacher'; });
-  $('#uf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
-    const d = fd(e.target), r = await api('/admin/users', { method: 'POST', body: d });
-    people(el, `Account created for ${esc(d.name)}. Temporary password: <b>${esc(r.temp_password)}</b>. Give it to them privately. They must choose a new one at first sign-in.`); }); });
-  $$('[data-uid]', el).forEach((s) => s.addEventListener('change', () => act(s, async () => { await api('/admin/users/' + s.dataset.uid, { method: 'PUT', body: { class_id: s.value } }); toast('Class saved.'); })));
-  $$('[data-reset]', el).forEach((b) => b.addEventListener('click', () => { if (!confirm('Reset the password for ' + b.dataset.n + '?')) return;
-    act(b, async () => { const r = await api('/admin/users/' + b.dataset.reset, { method: 'PUT', body: { reset: true } });
-      people(el, `New temporary password for ${esc(b.dataset.n)}: <b>${esc(r.temp_password)}</b>`); }); }));
-  $$('[data-act]', el).forEach((b) => b.addEventListener('click', () => act(b, async () => {
-    await api('/admin/users/' + b.dataset.act, { method: 'PUT', body: { active: b.dataset.on !== '1' } }); reload(); })));
+      <button class="btn" type="submit">Create account</button></form></details>` : ''}
+    ${groups.map(([r, rows]) => `<h2>${ROLE_PLURAL[r]}</h2>${table(rows)}`).join('') || empty('Nobody added yet.')}`;
+  if (manage) {
+    const sync = () => { const r = $('#role').value; $('#cl').hidden = r !== 'teacher'; $('#jt').hidden = r === 'parent' || r === 'teacher'; };
+    $('#role').addEventListener('change', sync); sync();
+    $('#uf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
+      const d = fd(e.target), r = await api('/admin/users', { method: 'POST', body: d });
+      people(el, `Account created for ${esc(d.name)}. Temporary password: <b>${esc(r.temp_password)}</b>. Give it to them privately. They must choose a new one at first sign-in.`); }); });
+    $$('[data-uid]', el).forEach((s) => s.addEventListener('change', () => act(s, async () => { await api('/admin/users/' + s.dataset.uid, { method: 'PUT', body: { class_id: s.value } }); toast('Class saved.'); })));
+    $$('[data-reset]', el).forEach((b) => b.addEventListener('click', () => { if (!confirm('Reset the password for ' + b.dataset.n + '?')) return;
+      act(b, async () => { const r = await api('/admin/users/' + b.dataset.reset, { method: 'PUT', body: { reset: true } });
+        people(el, `New temporary password for ${esc(b.dataset.n)}: <b>${esc(r.temp_password)}</b>`); }); }));
+    $$('[data-act]', el).forEach((b) => b.addEventListener('click', () => act(b, async () => {
+      await api('/admin/users/' + b.dataset.act, { method: 'PUT', body: { active: b.dataset.on !== '1' } }); reload(); })));
+  }
 }
 
 async function messages(el) {
-  const list = await api('/admin/messages');
+  const list = await api('/admin/messages'), manage = can('messages.manage');
   el.innerHTML = '<h1>Messages</h1>' + (list.length ? list.map((m) => `<div class="card" style="margin-bottom:1rem${m.handled ? ';opacity:.65' : ''}">
-    <p><b>${esc(m.name || 'No name given')}</b> <span class="muted">${esc(m.created_at.slice(0, 16))}</span><br>
+    <p><b>${esc(m.name || 'No name given')}</b> <span class="muted">${esc(fmtTime(m.created_at))}</span><br>
     ${m.phone ? `<a href="tel:+${esc(m.phone)}">+${esc(m.phone)}</a> ` : ''}${m.email ? `<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>` : ''}</p>
-    <p>${esc(m.message)}</p><button class="btn ghost small" data-m="${m.id}" data-h="${m.handled ? 0 : 1}">${m.handled ? 'Reopen' : 'Mark as handled'}</button></div>`).join('') : '<p class="empty">No messages yet.</p>');
+    <p>${esc(m.message)}</p>${manage ? `<button class="btn ghost small" data-m="${m.id}" data-h="${m.handled ? 0 : 1}">${m.handled ? 'Reopen' : 'Mark as handled'}</button>` : ''}</div>`).join('') : empty('No messages yet.'));
   $$('[data-m]', el).forEach((b) => b.addEventListener('click', () => act(b, async () => {
     await api('/admin/messages/' + b.dataset.m, { method: 'PATCH', body: { handled: b.dataset.h === '1' } }); reload(); })));
 }
 
 async function fees(el, q = { term: 0, year: YEAR }) {
-  const [rows, classes] = await Promise.all([api(`/admin/fees/balances?term=${q.term}&year=${q.year}`), api('/admin/classes')]);
+  const manage = can('fees.manage');
+  const [rows, classes] = await Promise.all([api(`/admin/fees/balances?term=${q.term}&year=${q.year}`), manage ? api('/admin/classes') : []]);
   const studs = rows.map((s) => ({ id: s.id, name: `${s.name} (${s.class_name})` }));
   el.innerHTML = `<h1>Fees</h1>
     <div class="toolbar"><label>Term<select id="ft">${termOpts(q.term, true)}</select></label>
       <label>Year<input id="fy" type="number" value="${q.year}" min="2020" max="2100"></label></div>
     <div class="tablewrap">${rows.length ? `<table><thead><tr><th>Adm no</th><th>Student</th><th>Class</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead><tbody>
       ${rows.map((s) => { const b = s.charged - s.paid; return `<tr><td>${esc(s.adm_no)}</td><td>${esc(s.name)}</td><td>${esc(s.class_name)}</td><td>${money(s.charged)}</td><td>${money(s.paid)}</td>
-        <td class="${b > 0 ? 'money-due' : 'money-ok'}">${money(b)}</td></tr>`; }).join('')}</tbody></table>` : '<p class="empty">Add students first.</p>'}</div>
-    <details class="add"><summary>Record a payment</summary><form class="stack" id="pf">
+        <td class="${b > 0 ? 'money-due' : 'money-ok'}">${money(b)}</td></tr>`; }).join('')}</tbody></table>` : empty('Add students first.')}</div>
+    ${manage ? `<details class="add"><summary>Record a payment</summary><form class="stack" id="pf">
       <label>Student<select name="student_id" required>${opts(studs)}</select></label>
       <div class="row2"><label>Amount (KES)<input name="amount" type="number" min="1" step="1" required></label><label>M-Pesa code or receipt no<input name="ref"></label></div>
       <div class="row2"><label>Term<select name="term">${termOpts(q.term || 1)}</select></label><label>Year<input name="year" type="number" value="${q.year}"></label></div>
@@ -244,27 +289,17 @@ async function fees(el, q = { term: 0, year: YEAR }) {
       <label>Class<select name="class_id" required>${opts(classes)}</select></label>
       <div class="row2"><label>Amount per student (KES)<input name="amount" type="number" min="1" step="1" required></label><label>Description<input name="note" placeholder="School fees"></label></div>
       <div class="row2"><label>Term<select name="term">${termOpts(q.term || 1)}</select></label><label>Year<input name="year" type="number" value="${q.year}"></label></div>
-      <button class="btn" type="submit">Charge class</button></form></details>`;
+      <button class="btn" type="submit">Charge class</button></form></details>` : ''}`;
   const again = () => fees(el, { term: Number($('#ft').value), year: Number($('#fy').value) || YEAR });
   $('#ft').addEventListener('change', again); $('#fy').addEventListener('change', again);
-  $('#pf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => { await api('/admin/fees', { method: 'POST', body: fd(e.target) }); toast('Payment saved.'); again(); }); });
-  $('#cf').addEventListener('submit', (e) => { e.preventDefault(); if (!confirm('Add this charge to every student in the class?')) return;
-    act($('button', e.target), async () => { const r = await api('/admin/fees/charge-class', { method: 'POST', body: fd(e.target) }); toast(`Charged ${r.students} students.`); again(); }); });
+  if (manage) {
+    $('#pf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => { await api('/admin/fees', { method: 'POST', body: fd(e.target) }); toast('Payment saved.'); again(); }); });
+    $('#cf').addEventListener('submit', (e) => { e.preventDefault(); if (!confirm('Add this charge to every student in the class?')) return;
+      act($('button', e.target), async () => { const r = await api('/admin/fees/charge-class', { method: 'POST', body: fd(e.target) }); toast(`Charged ${r.students} students.`); again(); }); });
+  }
 }
 
-async function news(el) {
-  const list = await api('/admin/news');
-  el.innerHTML = `<h1>News</h1><details class="add" open><summary>Post news, an event or a notice</summary><form class="stack" id="nf">
-    <div class="row2"><label>Title<input name="title" required></label><label>Type<select name="category"><option>News</option><option>Event</option><option>Notice</option></select></label></div>
-    <label>Text<textarea name="body" required></textarea></label><button class="btn" type="submit">Publish</button></form></details>
-    ${list.length ? list.map((n) => `<div class="card" style="margin-bottom:1rem"><span class="tag">${esc(n.category)}</span> <small class="muted">${esc(n.created_at.slice(0, 10))}</small>
-      <h3>${esc(n.title)}</h3><p>${esc(n.body)}</p><button class="btn danger small" data-del="${n.id}">Delete</button></div>`).join('') : '<p class="empty">Nothing posted yet.</p>'}`;
-  $('#nf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => { await api('/admin/news', { method: 'POST', body: fd(e.target) }); toast('Published.'); reload(); }); });
-  $$('[data-del]', el).forEach((b) => b.addEventListener('click', () => { if (!confirm('Delete this post?')) return;
-    act(b, async () => { await api('/admin/news/' + b.dataset.del, { method: 'DELETE' }); reload(); }); }));
-}
-
-/* ---------- Teacher (and administrator, for any class) ---------- */
+/* ---------- Classroom: teachers, and leaders who work across classes ---------- */
 async function classPicker(el) {
   const ctx = await api('/staff/context');
   if (!ctx.classes.length) { el.innerHTML = '<p class="notice err">No class is assigned to you yet. Ask the school office to assign one.</p>'; return null; }
@@ -274,7 +309,7 @@ async function classView(el) {
   const ctx = await classPicker(el); if (!ctx) return;
   const show = async (cid) => {
     const r = await api('/staff/roster?class_id=' + cid);
-    $('#roster').innerHTML = r.students.length ? `<table><thead><tr><th>Adm no</th><th>Name</th><th>Gender</th></tr></thead><tbody>${r.students.map((s) => `<tr><td>${esc(s.adm_no)}</td><td>${esc(s.name)}</td><td>${esc(s.gender || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">No students in this class yet.</p>';
+    $('#roster').innerHTML = r.students.length ? `<table><thead><tr><th>Adm no</th><th>Name</th><th>Gender</th></tr></thead><tbody>${r.students.map((s) => `<tr><td>${esc(s.adm_no)}</td><td>${esc(s.name)}</td><td>${esc(s.gender || '')}</td></tr>`).join('')}</tbody></table>` : empty('No students in this class yet.');
   };
   el.innerHTML = `<h1>My class</h1>${ctx.classes.length > 1 ? `<div class="toolbar"><label>Class<select id="cs">${opts(ctx.classes)}</select></label></div>` : `<p class="muted">${esc(ctx.classes[0].name)}</p>`}<div class="tablewrap" id="roster"></div>`;
   if ($('#cs')) $('#cs').addEventListener('change', (e) => show(e.target.value));
@@ -288,15 +323,16 @@ async function attendance(el) {
     <label>Date<input type="date" id="dt" value="${today()}" max="${today()}"></label></div>
     <p class="muted">Everyone starts as present. Change only the children who are absent or late.</p>
     <form id="af"><div class="tablewrap" id="at"></div><p><button class="btn" type="submit">Save attendance</button></p></form>`;
-  const cid = () => $('#cs') ? $('#cs').value : ctx.classes[0].id;
+  const cid = () => ($('#cs') ? $('#cs').value : ctx.classes[0].id);
   const load = async () => {
     const [r, saved] = await Promise.all([api('/staff/roster?class_id=' + cid()), api(`/staff/attendance?class_id=${cid()}&date=${$('#dt').value}`)]);
     const by = Object.fromEntries(saved.map((x) => [x.student_id, x.status]));
     $('#at').innerHTML = r.students.length ? `<table><thead><tr><th>Name</th><th>Status</th></tr></thead><tbody>${r.students.map((s) => `<tr><td>${esc(s.name)}</td><td><div class="seg" role="radiogroup" aria-label="${esc(s.name)}">
-      ${[['P', 'Present'], ['A', 'Absent'], ['L', 'Late']].map(([v, l]) => `<label title="${l}"><input type="radio" name="s${s.id}" value="${v}"${(by[s.id] || 'P') === v ? ' checked' : ''}><span>${v}</span></label>`).join('')}</div></td></tr>`).join('')}</tbody></table>` : '<p class="empty">No students in this class yet.</p>';
+      ${[['P', 'Present'], ['A', 'Absent'], ['L', 'Late']].map(([v, l]) => `<label title="${l}"><input type="radio" name="s${s.id}" value="${v}"${(by[s.id] || 'P') === v ? ' checked' : ''}><span>${v}</span></label>`).join('')}</div></td></tr>`).join('')}</tbody></table>` : empty('No students in this class yet.');
     el._students = r.students;
   };
-  if ($('#cs')) $('#cs').addEventListener('change', load); $('#dt').addEventListener('change', load);
+  if ($('#cs')) $('#cs').addEventListener('change', load);
+  $('#dt').addEventListener('change', load);
   $('#af').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
     const marks = (el._students || []).map((s) => ({ student_id: s.id, status: (e.target.querySelector(`input[name="s${s.id}"]:checked`) || {}).value || 'P' }));
     const r = await api('/staff/attendance', { method: 'POST', body: { class_id: cid(), date: $('#dt').value, marks } }); toast(`Attendance saved for ${r.saved} children.`); }); });
@@ -308,25 +344,24 @@ async function marks(el) {
   el.innerHTML = `<h1>Marks</h1><div class="toolbar">
     ${ctx.classes.length > 1 ? `<label>Class<select id="cs">${opts(ctx.classes)}</select></label>` : ''}
     <label>Subject<select id="sb"></select></label>
-    <label>Exam<select id="ex">${ctx.exams.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+    <label>Exam<select id="ex">${strOpts(ctx.exams)}</select></label>
     <label>Term<select id="tm">${termOpts(1)}</select></label>
     <label>Year<input id="yr" type="number" value="${YEAR}" min="2020" max="2100"></label></div>
     <p class="muted">Enter marks out of 100. Leave a box empty if the child did not sit the test.</p>
     <form id="mf"><div class="tablewrap" id="mt"></div><p><button class="btn" type="submit">Save marks</button></p></form>`;
-  const cid = () => $('#cs') ? $('#cs').value : ctx.classes[0].id;
+  const cid = () => ($('#cs') ? $('#cs').value : ctx.classes[0].id);
   const q = () => `class_id=${cid()}&subject=${encodeURIComponent($('#sb').value)}&term=${$('#tm').value}&year=${$('#yr').value}&exam=${encodeURIComponent($('#ex').value)}`;
   const loadMarks = async () => {
     const [r, saved] = await Promise.all([api('/staff/roster?class_id=' + cid()), api('/staff/results?' + q())]);
     const by = Object.fromEntries(saved.map((x) => [x.student_id, x.marks]));
-    el._students = r.students;
     $('#mt').innerHTML = r.students.length ? `<table><thead><tr><th>Name</th><th>Marks</th><th>Level</th></tr></thead><tbody>${r.students.map((s) => `<tr><td>${esc(s.name)}</td>
       <td><input class="mark" type="number" min="0" max="100" step="0.5" inputmode="decimal" data-sid="${s.id}" value="${by[s.id] ?? ''}" aria-label="Marks for ${esc(s.name)}"></td>
-      <td data-lv="${s.id}">${by[s.id] != null ? `<span class="badge ${level(by[s.id])}">${level(by[s.id])}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">No students in this class yet.</p>';
+      <td data-lv="${s.id}">${by[s.id] != null ? `<span class="badge ${level(by[s.id])}">${level(by[s.id])}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : empty('No students in this class yet.');
     $$('input.mark', el).forEach((i) => i.addEventListener('input', () => {
       const v = i.value === '' ? null : Number(i.value);
       $(`[data-lv="${i.dataset.sid}"]`).innerHTML = v == null || v < 0 || v > 100 ? '' : `<span class="badge ${level(v)}">${level(v)}</span>`; }));
   };
-  const loadClass = async () => { const r = await api('/staff/roster?class_id=' + cid()); $('#sb').innerHTML = r.subjects.map((s) => `<option>${esc(s)}</option>`).join(''); await loadMarks(); };
+  const loadClass = async () => { const r = await api('/staff/roster?class_id=' + cid()); $('#sb').innerHTML = strOpts(r.subjects); await loadMarks(); };
   if ($('#cs')) $('#cs').addEventListener('change', loadClass);
   ['#sb', '#ex', '#tm', '#yr'].forEach((s) => $(s).addEventListener('change', loadMarks));
   $('#mf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
@@ -339,7 +374,7 @@ async function marks(el) {
 /* ---------- Parent ---------- */
 async function children(el) {
   const kids = await api('/parent/children');
-  if (!kids.length) { el.innerHTML = '<h1>My children</h1><p class="empty">No children are linked to your account yet. Please contact the school office.</p>'; return; }
+  if (!kids.length) { el.innerHTML = '<h1>My children</h1>' + empty('No children are linked to your account yet. Please contact the school office.'); return; }
   el.innerHTML = `<h1>My children</h1><div class="tabs" role="group" aria-label="Choose a child">${kids.map((k, i) => `<button data-kid="${k.id}" aria-pressed="${i === 0}">${esc(k.name)}</button>`).join('')}</div><div id="kid"></div>`;
   const select = async (id) => {
     $$('[data-kid]', el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kid === String(id))));
@@ -357,7 +392,7 @@ function resultsTable(rows, key) {
   const mine = rows.filter((r) => r.year === year && r.term === term);
   const exams = [...new Set(mine.map((r) => r.exam))].sort((a, b) => EXAM_ORDER.indexOf(a) - EXAM_ORDER.indexOf(b));
   const subjects = [...new Set(mine.map((r) => r.subject))];
-  if (!subjects.length) return '<p class="empty">No marks recorded for this term yet.</p>';
+  if (!subjects.length) return empty('No marks recorded for this term yet.');
   return `<div class="tablewrap"><table><thead><tr><th>Subject</th>${exams.map((e) => `<th>${esc(e)}</th>`).join('')}<th>Level</th></tr></thead><tbody>
     ${subjects.map((s) => { const m = exams.map((e) => mine.find((r) => r.subject === s && r.exam === e)?.marks);
       const last = [...m].reverse().find((v) => v != null);
@@ -366,23 +401,203 @@ function resultsTable(rows, key) {
 }
 function resultsHTML(rows) {
   const keys = [...new Set(rows.map((r) => `${r.year}-${r.term}`))];
-  if (!keys.length) return '<h2>Results</h2><p class="empty">No marks recorded yet.</p>';
+  if (!keys.length) return '<h2>Results</h2>' + empty('No marks recorded yet.');
   return `<h2>Results</h2><div class="toolbar"><label>Term<select id="rt">${keys.map((k) => { const [y, t] = k.split('-'); return `<option value="${k}">Term ${t}, ${y}</option>`; }).join('')}</select></label></div><div id="rbox">${resultsTable(rows, keys[0])}</div>`;
 }
 function attendanceHTML({ counts, recent }) {
   const n = (s) => counts.find((c) => c.status === s)?.n || 0, total = n('P') + n('A') + n('L');
-  if (!total) return '<h2>Attendance</h2><p class="empty">No attendance recorded yet.</p>';
+  if (!total) return '<h2>Attendance</h2>' + empty('No attendance recorded yet.');
   return `<h2>Attendance</h2><p>Present or late on <b>${n('P') + n('L')}</b> of <b>${total}</b> recorded days (${Math.round(((n('P') + n('L')) / total) * 100)}%). Absent: ${n('A')}. Late: ${n('L')}.</p>
     <p>${recent.map((r) => `<span class="tag" style="margin:0 .3rem .4rem 0" title="${{ P: 'Present', A: 'Absent', L: 'Late' }[r.status]}">${esc(r.date.slice(5))} ${r.status}</span>`).join('')}</p>`;
 }
 function feesHTML({ entries, balance }) {
   return `<h2>Fees</h2><p>Balance: <span class="${balance > 0 ? 'money-due' : 'money-ok'}">${money(balance)}</span>${balance > 0 ? ' still to pay' : ''}</p>
-    ${entries.length ? `<div class="tablewrap"><table><thead><tr><th>Date</th><th>Term</th><th>Details</th><th>Amount</th></tr></thead><tbody>${entries.map((e) => `<tr><td>${esc(e.created_at.slice(0, 10))}</td><td>${e.term}, ${e.year}</td>
+    ${entries.length ? `<div class="tablewrap"><table><thead><tr><th>Date</th><th>Term</th><th>Details</th><th>Amount</th></tr></thead><tbody>${entries.map((e) => `<tr><td>${esc(fmtDate(e.created_at))}</td><td>${e.term}, ${e.year}</td>
       <td>${e.kind === 'payment' ? 'Payment' : 'Charge'}${e.ref ? ' ' + esc(e.ref) : ''}${e.note ? `<br><small class="muted">${esc(e.note)}</small>` : ''}</td>
-      <td class="${e.kind === 'payment' ? 'money-ok' : ''}">${e.kind === 'payment' ? '-' : ''}${money(e.amount)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No fee records yet.</p>'}`;
+      <td class="${e.kind === 'payment' ? 'money-ok' : ''}">${e.kind === 'payment' ? '-' : ''}${money(e.amount)}</td></tr>`).join('')}</tbody></table></div>` : empty('No fee records yet.')}`;
 }
 
-const VIEWS = { account, notices, overview, applications, students, people, messages, fees, news, class: classView, attendance, marks, children };
+/* ================= Operations ================= */
+
+async function suppliers(el) {
+  const manage = can('suppliers.manage');
+  const [list, meta] = await Promise.all([api('/suppliers'), api('/meta')]);
+  el.innerHTML = `<h1>Suppliers</h1>
+    ${manage ? `<details class="add" id="sd"><summary id="ss">Add a supplier</summary><form class="stack" id="sf">
+      <input type="hidden" name="id">
+      <div class="row2"><label>Supplier name<input name="name" required></label><label>What they supply<select name="category"><option value="">Choose</option>${strOpts(meta.purchaseCategories)}</select></label></div>
+      <div class="row2"><label>Contact person<input name="contact_person"></label><label>Phone number<input name="phone" type="tel"></label></div>
+      <div class="row2"><label>Email<input name="email" type="email"></label><label>Address or town<input name="address"></label></div>
+      <label>Notes (payment terms, delivery days)<textarea name="notes" style="min-height:70px"></textarea></label>
+      <button class="btn" type="submit">Save supplier</button></form></details>` : ''}
+    ${list.length ? `<div class="tablewrap"><table><thead><tr><th>Supplier</th><th>Contact</th><th>Orders</th><th>Paid so far</th><th>Approved, not paid</th>${manage ? '<th></th>' : ''}</tr></thead><tbody>
+      ${list.map((s) => `<tr${s.active ? '' : ' style="opacity:.6"'}><td><b>${esc(s.name)}</b>${s.active ? '' : ' <small class="muted">(inactive)</small>'}<br><small class="muted">${esc(s.category || '')}${s.address ? ', ' + esc(s.address) : ''}</small></td>
+        <td>${esc(s.contact_person || '')}${s.phone ? `<br><a href="tel:+${esc(s.phone)}">+${esc(s.phone)}</a>` : ''}${s.email ? `<br><small>${esc(s.email)}</small>` : ''}</td>
+        <td>${s.orders}</td><td>${money(s.paid_total)}</td><td>${money(s.owed)}</td>
+        ${manage ? `<td><button class="btn ghost small" data-edit="${s.id}">Edit</button> <button class="btn ghost small" data-sact="${s.id}" data-on="${s.active ? 1 : 0}">${s.active ? 'Deactivate' : 'Activate'}</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : empty('No suppliers yet.')}`;
+  if (!manage) return;
+  $('#sf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
+    const d = fd(e.target), id = d.id; delete d.id;
+    await api(id ? '/suppliers/' + id : '/suppliers', { method: id ? 'PUT' : 'POST', body: d }); toast('Supplier saved.'); reload(); }); });
+  $$('[data-edit]', el).forEach((b) => b.addEventListener('click', () => {
+    const s = list.find((x) => x.id == b.dataset.edit), f = $('#sf').elements;  // form.name and form.id would clash with the fields
+    f.id.value = s.id; f.name.value = s.name; f.category.value = s.category || ''; f.contact_person.value = s.contact_person || '';
+    f.phone.value = s.phone ? '+' + s.phone : ''; f.email.value = s.email || ''; f.address.value = s.address || ''; f.notes.value = s.notes || '';
+    $('#ss').textContent = 'Edit ' + s.name; $('#sd').open = true; $('#sd').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+  $$('[data-sact]', el).forEach((b) => b.addEventListener('click', () => act(b, async () => {
+    await api('/suppliers/' + b.dataset.sact, { method: 'PUT', body: { active: b.dataset.on !== '1' } }); reload(); })));
+}
+
+async function purchases(el, filter = '') {
+  const [rows, meta] = await Promise.all([api('/purchases'), api('/meta')]);
+  const sup = can('purchases.request') ? await api('/suppliers/options') : [];
+  const me = state.user.id, shown = rows.filter((r) => !filter || r.status === filter);
+  const people = (r) => [`Asked: ${esc(r.requested_by_name || '')}`, r.decided_by_name ? `${r.status === 'Rejected' ? 'Rejected' : 'Approved'}: ${esc(r.decided_by_name)}` : '', r.paid_by_name ? `Paid: ${esc(r.paid_by_name)}${r.pay_ref ? ' (' + esc(r.pay_ref) + ')' : ''}` : '']
+    .filter(Boolean).join('<br>');
+  const actions = (r) => {
+    const out = [];
+    if (r.status === 'Requested' && can('purchases.approve') && r.requested_by !== me) out.push(`<button class="btn small" data-p="approve" data-id="${r.id}">Approve</button> <button class="btn danger small" data-p="reject" data-id="${r.id}">Reject</button>`);
+    if (r.status === 'Requested' && r.requested_by === me) out.push(`<button class="btn ghost small" data-p="cancel" data-id="${r.id}">Cancel request</button>`);
+    if (r.status === 'Approved' && can('purchases.pay')) out.push(`<button class="btn small" data-p="pay" data-id="${r.id}">Mark as paid</button>`);
+    return out.join(' ');
+  };
+  el.innerHTML = `<h1>Purchases</h1>
+    <p class="muted">Anyone allowed to request can ask for a purchase. A different person approves it, then the bursar pays it.</p>
+    ${can('purchases.request') ? `<details class="add"><summary>Request a purchase</summary><form class="stack" id="rf">
+      <label>What is needed<input name="description" required placeholder="For example: 20 bags of maize flour"></label>
+      <div class="row2"><label>Category<select name="category">${strOpts(meta.purchaseCategories)}</select></label><label>Estimated cost (KES)<input name="amount" type="number" min="1" step="1" required></label></div>
+      <label>Supplier<select name="supplier_id"><option value="">Not decided or not listed</option>${opts(sup)}</select></label>
+      <button class="btn" type="submit">Send request</button></form></details>` : ''}
+    <div class="toolbar"><label>Show<select id="pf"><option value="">All</option>${strOpts(['Requested', 'Approved', 'Paid', 'Rejected', 'Cancelled'], filter)}</select></label></div>
+    ${shown.length ? `<div class="tablewrap"><table><thead><tr><th>Date</th><th>What</th><th>Supplier</th><th>Amount</th><th>Status</th><th>People</th><th></th></tr></thead><tbody>
+      ${shown.map((r) => `<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.description)}<br><small class="muted">${esc(r.category)}${r.decision_note ? ', note: ' + esc(r.decision_note) : ''}</small></td>
+        <td>${esc(r.supplier_name || '')}</td><td>${money(r.amount)}</td><td>${badge(r.status)}</td><td><small>${people(r)}</small></td><td>${actions(r)}</td></tr>`).join('')}</tbody></table></div>` : empty('No purchase requests here.')}`;
+  $('#pf').addEventListener('change', (e) => purchases(el, e.target.value));
+  if (can('purchases.request')) $('#rf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
+    await api('/purchases', { method: 'POST', body: fd(e.target) }); toast('Request sent for approval.'); purchases(el, filter); }); });
+  $$('[data-p]', el).forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.id, kind = b.dataset.p; let url = `/purchases/${id}/decide`, body = {};
+    if (kind === 'approve') body = { decision: 'approve' };
+    else if (kind === 'reject') { const note = prompt('Reason for rejecting (optional)'); if (note === null) return; body = { decision: 'reject', note }; }
+    else if (kind === 'pay') { const ref = prompt('Payment reference, for example an M-Pesa code or cheque number (optional)'); if (ref === null) return; url = `/purchases/${id}/pay`; body = { ref }; }
+    else if (kind === 'cancel') { if (!confirm('Cancel this request?')) return; url = `/purchases/${id}/cancel`; }
+    act(b, async () => { await api(url, { method: 'POST', body }); toast('Done.'); purchases(el, filter); });
+  }));
+}
+
+async function store(el) {
+  const [items, moves, meta] = await Promise.all([api('/store'), api('/store/moves'), api('/meta')]);
+  const move = can('store.move'), manage = can('store.manage');
+  const qty = (n) => Number(n).toLocaleString('en-KE', { maximumFractionDigits: 2 });
+  el.innerHTML = `<h1>Store</h1>
+    ${move ? `<details class="add" open><summary>Record stock in or out</summary><form class="stack" id="mf">
+      <div class="row2"><label>Item<select name="item_id" required>${items.map((i) => `<option value="${i.id}">${esc(i.name)} (${qty(i.quantity)} ${esc(i.unit)})</option>`).join('')}</select></label>
+        <label>Movement<select name="kind"><option value="out">Taken out (used)</option><option value="in">Brought in (delivered)</option></select></label></div>
+      <div class="row2"><label>Quantity<input name="quantity" type="number" min="0.01" step="any" required></label><label>Reason or note<input name="reason" placeholder="For example: lunch, delivery from supplier"></label></div>
+      <button class="btn" type="submit">Save</button></form></details>` : ''}
+    ${manage ? `<details class="add"><summary>Add a new store item</summary><form class="stack" id="af">
+      <div class="row2"><label>Item name<input name="name" required></label><label>Category<select name="category">${strOpts(meta.storeCategories)}</select></label></div>
+      <div class="row2"><label>Unit (kg, litres, boxes, pcs)<input name="unit" value="pcs"></label><label>Stock now<input name="quantity" type="number" min="0" step="any" value="0"></label></div>
+      <label>Warn me when stock is at or below<input name="reorder_level" type="number" min="0" step="any" value="0"></label>
+      <button class="btn" type="submit">Add item</button></form></details>` : ''}
+    ${items.length ? `<div class="tablewrap"><table><thead><tr><th>Item</th><th>Category</th><th>In stock</th><th>Reorder at</th><th>Status</th></tr></thead><tbody>
+      ${items.map((i) => `<tr><td>${esc(i.name)}</td><td>${esc(i.category)}</td><td><b>${qty(i.quantity)}</b> ${esc(i.unit)}</td><td>${i.reorder_level ? qty(i.reorder_level) : '-'}</td><td>${i.low ? badge('Low') : badge('OK')}</td></tr>`).join('')}</tbody></table></div>` : empty('No items in the store yet.')}
+    <h2>Recent movements</h2>
+    ${moves.length ? `<div class="tablewrap"><table><thead><tr><th>When</th><th>Item</th><th>Change</th><th>Reason</th><th>By</th></tr></thead><tbody>
+      ${moves.map((m) => `<tr><td>${esc(fmtTime(m.created_at))}</td><td>${esc(m.item)}</td><td class="${m.change > 0 ? 'money-ok' : 'money-due'}">${m.change > 0 ? '+' : ''}${qty(m.change)} ${esc(m.unit)}</td><td>${esc(m.reason || '')}</td><td>${esc(m.by_name || '')}</td></tr>`).join('')}</tbody></table></div>` : empty('Nothing recorded yet.')}`;
+  if (move) $('#mf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => { await api('/store/move', { method: 'POST', body: fd(e.target) }); toast('Stock updated.'); reload(); }); });
+  if (manage) $('#af').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => { await api('/store/items', { method: 'POST', body: fd(e.target) }); toast('Item added.'); reload(); }); });
+}
+
+async function visitors(el) {
+  const list = await api('/visitors'), rec = can('visitors.record');
+  el.innerHTML = `<h1>Visitors</h1>
+    ${rec ? `<details class="add" open><summary>Record a visitor arriving</summary><form class="stack" id="vf">
+      <div class="row2"><label>Visitor name<input name="name" required></label><label>Phone number<input name="phone" type="tel"></label></div>
+      <div class="row2"><label>Reason for the visit<input name="purpose" required></label><label>Who they are visiting<input name="visiting"></label></div>
+      <button class="btn" type="submit">Record arrival</button></form></details>` : ''}
+    ${list.length ? `<div class="tablewrap"><table><thead><tr><th>Visitor</th><th>Reason</th><th>Visiting</th><th>Arrived</th><th>Left</th><th>Recorded by</th></tr></thead><tbody>
+      ${list.map((v) => `<tr><td>${esc(v.name)}${v.phone ? `<br><small class="muted">+${esc(v.phone)}</small>` : ''}</td><td>${esc(v.purpose)}</td><td>${esc(v.visiting || '')}</td><td>${esc(fmtTime(v.time_in))}</td>
+        <td>${v.time_out ? esc(fmtTime(v.time_out)) : (rec ? `<button class="btn small" data-out="${v.id}">Mark as left</button>` : badge('On site'))}</td><td>${esc(v.recorded_by_name || '')}</td></tr>`).join('')}</tbody></table></div>` : empty('No visitors recorded yet.')}`;
+  if (rec) {
+    $('#vf').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => { await api('/visitors', { method: 'POST', body: fd(e.target) }); toast('Visitor recorded.'); reload(); }); });
+    $$('[data-out]', el).forEach((b) => b.addEventListener('click', () => act(b, async () => { await api(`/visitors/${b.dataset.out}/out`, { method: 'POST' }); reload(); })));
+  }
+}
+
+async function discipline(el) {
+  const report = can('discipline.report');
+  const [rows, meta, kids] = await Promise.all([api('/incidents'), api('/meta'),
+    report ? (state.user.role === 'teacher' ? api('/staff/roster').then((r) => r.students) : api('/admin/students')) : []]);
+  const label = (s) => (s.class_name ? `${s.name} (${s.class_name})` : s.name);
+  el.innerHTML = `<h1>Discipline</h1>
+    ${report ? `<details class="add"><summary>Report an incident</summary><form class="stack" id="df">
+      <label>Student<select name="student_id" required>${kids.map((s) => `<option value="${s.id}">${esc(label(s))}</option>`).join('')}</select></label>
+      <div class="row2"><label>Type<select name="category">${strOpts(meta.incidentCategories)}</select></label><label>Date<input type="date" name="date" value="${today()}" max="${today()}"></label></div>
+      <label>What happened<textarea name="description" required style="min-height:80px"></textarea></label>
+      <label>Action taken (optional)<input name="action_taken"></label>
+      <button class="btn" type="submit">Save report</button></form></details>` : ''}
+    ${state.user.role === 'teacher' ? '<p class="muted">You can see the reports you made.</p>' : ''}
+    ${rows.length ? `<div class="tablewrap"><table><thead><tr><th>Date</th><th>Student</th><th>Type</th><th>Details</th><th>Reported by</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(r.student_name)}<br><small class="muted">${esc(r.class_name)}</small></td><td>${esc(r.category)}</td>
+        <td>${esc(r.description)}${r.action_taken ? `<br><small class="muted">Action: ${esc(r.action_taken)}</small>` : ''}</td><td>${esc(r.reported_by_name || '')}</td></tr>`).join('')}</tbody></table></div>` : empty('No incidents recorded.')}`;
+  if (report) $('#df').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => { await api('/incidents', { method: 'POST', body: fd(e.target) }); toast('Report saved.'); reload(); }); });
+}
+
+async function staffatt(el) {
+  const manage = can('staffatt.manage');
+  el.innerHTML = `<h1>Staff attendance</h1><div class="toolbar"><label>Date<input type="date" id="dt" value="${today()}" max="${today()}"></label></div>
+    ${manage ? '<p class="muted">Everyone starts as present. P present, A absent, L late, V on leave.</p>' : ''}
+    <form id="sa"><div class="tablewrap" id="st"></div>${manage ? '<p><button class="btn" type="submit">Save attendance</button></p>' : ''}</form>`;
+  const NAMES = { P: 'Present', A: 'Absent', L: 'Late', V: 'On leave' };
+  const load = async () => {
+    const rows = await api('/staff-attendance?date=' + $('#dt').value); el._rows = rows;
+    $('#st').innerHTML = rows.length ? `<table><thead><tr><th>Name</th><th>Role</th><th>Status</th></tr></thead><tbody>${rows.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.job_title || ROLE_LABEL[u.role])}</td>
+      <td>${manage ? `<div class="seg" role="radiogroup" aria-label="${esc(u.name)}">${['P', 'A', 'L', 'V'].map((v) => `<label title="${NAMES[v]}"><input type="radio" name="u${u.id}" value="${v}"${(u.status || 'P') === v ? ' checked' : ''}><span>${v}</span></label>`).join('')}</div>` : esc(NAMES[u.status] || 'Not recorded')}</td></tr>`).join('')}</tbody></table>` : empty('No staff accounts yet.');
+  };
+  $('#dt').addEventListener('change', load);
+  if (manage) $('#sa').addEventListener('submit', (e) => { e.preventDefault(); act($('button', e.target), async () => {
+    const marks = (el._rows || []).map((u) => ({ user_id: u.id, status: (e.target.querySelector(`input[name="u${u.id}"]:checked`) || {}).value || 'P' }));
+    const r = await api('/staff-attendance', { method: 'POST', body: { date: $('#dt').value, marks } }); toast(`Attendance saved for ${r.saved} staff.`); }); });
+  await load();
+}
+
+async function finance(el, year = YEAR) {
+  const f = await api('/finance/summary?year=' + year);
+  const tile = (n, l, cls = '') => `<div class="tile"><b class="${cls}">${money(n)}</b>${l}</div>`;
+  const list = (rows, key) => rows.length ? `<div class="tablewrap"><table><tbody>${rows.map((r) => `<tr><td>${esc(r[key])}</td><td style="text-align:right">${money(r.total)}</td></tr>`).join('')}</tbody></table></div>` : empty('Nothing paid yet this year.');
+  el.innerHTML = `<h1>Finance</h1><div class="toolbar"><label>Year<input id="fy" type="number" value="${f.year}" min="2020" max="2100"></label></div>
+    <h2>Money in</h2><div class="tiles">${tile(f.charged, 'Fees charged')}${tile(f.collected, 'Fees collected', 'money-ok')}${tile(f.charged - f.collected, 'Fees still owed', f.charged - f.collected > 0 ? 'money-due' : 'money-ok')}</div>
+    <h2>Money out (purchases)</h2><div class="tiles">${tile(f.spentPaid, 'Paid to suppliers')}${tile(f.approvedUnpaid, 'Approved, not yet paid')}${tile(f.pendingApproval, 'Waiting for approval')}</div>
+    <h2>Fees collected less purchases paid</h2><div class="tiles">${tile(f.collected - f.spentPaid, 'Balance', f.collected - f.spentPaid >= 0 ? 'money-ok' : 'money-due')}</div>
+    <p class="muted">This is based on fee payments and purchases recorded in this system, not on bank statements.</p>
+    <div class="split" style="margin-top:1rem"><div><h2>Spending by category</h2>${list(f.byCategory, 'category')}</div><div><h2>Top suppliers paid</h2>${list(f.bySupplier, 'name')}</div></div>`;
+  $('#fy').addEventListener('change', (e) => finance(el, Number(e.target.value) || YEAR));
+}
+
+async function roles(el) {
+  const { roles: rs, permissions } = await api('/roles');
+  const short = { admin: 'Admin', director: 'Dir.', manager: 'Mgr.', principal: 'Prin.', headteacher: 'Head', deputy: 'Dep.', bursar: 'Burs.', teacher: 'Tchr.', staff: 'Staff', parent: 'Parent' };
+  el.innerHTML = `<h1>Roles</h1><p class="muted">What each kind of account can do. Accounts are created under Staff and parents.</p>
+    <div class="rolegrid">${rs.map((r) => `<div class="card"><h3>${esc(r.label)}</h3><p>${esc(r.info)}</p><small class="muted">${r.accounts} active ${r.accounts === 1 ? 'account' : 'accounts'}</small></div>`).join('')}</div>
+    <h2>Permissions</h2><div class="tablewrap"><table class="mtable"><thead><tr><th>What it allows</th>${rs.map((r) => `<th title="${esc(r.label)}">${short[r.key]}</th>`).join('')}</tr></thead><tbody>
+    ${permissions.map((p) => `<tr><td>${esc(p.label)}</td>${rs.map((r) => `<td>${p.roles.includes(r.key) ? '<span class="tick" role="img" aria-label="Yes"></span>' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+async function audit(el) {
+  el.innerHTML = `<h1>Activity log</h1><p class="muted">Who did what, and when. The latest 200 entries.</p>
+    <div class="toolbar"><label>Search<input id="aq" placeholder="Name, action or detail"></label></div><div class="tablewrap" id="at"></div>`;
+  const load = async () => {
+    const rows = await api('/audit?q=' + encodeURIComponent($('#aq').value));
+    $('#at').innerHTML = rows.length ? `<table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(fmtTime(r.created_at))}</td>
+      <td>${esc(r.user_name || 'Not signed in')}${r.role ? `<br><small class="muted">${esc(ROLE_LABEL[r.role] || r.role)}</small>` : ''}</td><td>${esc(r.action.replace(/_/g, ' '))}</td><td>${esc(r.detail || '')}</td></tr>`).join('')}</tbody></table>` : empty('Nothing found.');
+  };
+  let timer; $('#aq').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => load().catch((e) => toast(e.message, true)), 300); });
+  await load();
+}
+
+const VIEWS = { account, news, overview, applications, students, people, messages, fees, class: classView, attendance, marks, children,
+  suppliers, purchases, store, visitors, discipline, staffatt, finance, roles, audit };
 
 /* ---------- Start ---------- */
 (async () => {

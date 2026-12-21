@@ -1,12 +1,13 @@
 const express = require('express');
 const { db, subjectsFor, school } = require('./db');
-const { requireRole } = require('./auth');
+const { requirePerm } = require('./permissions');
+const { audit } = require('./audit');
 const { clean, isDate, bad } = require('./util');
 
 const router = express.Router();
-router.use(requireRole('teacher', 'admin'));
+router.use(requirePerm('class.work'));
 
-// A teacher works on their own class. An administrator may pick any class.
+// A teacher works on their own class. Principal, head teacher, deputy and administrator may pick any class.
 async function classOf(req) {
   const id = req.user.role === 'teacher' ? req.user.class_id : Number(req.query.class_id || req.body?.class_id) || null;
   return id ? db.get('SELECT * FROM classes WHERE id = ?', id) : null;
@@ -49,6 +50,7 @@ router.post('/attendance', async (req, res) => {
       }
     }
   });
+  await audit(req, 'attendance_saved', `${c.name}, ${date}`);
   res.json({ saved });
 });
 
@@ -84,6 +86,7 @@ router.post('/results', async (req, res) => {
       }
     });
   } catch (e) { if (e.expose) return bad(res, e.message); throw e; }
+  await audit(req, 'marks_saved', `${c.name}, ${subject}, ${exam}, term ${term} ${year}`);
   res.json({ saved });
 });
 

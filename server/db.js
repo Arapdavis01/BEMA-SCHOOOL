@@ -1,6 +1,7 @@
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const school = require('./school.json');
+const { ROLES } = require('./permissions');
 
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL is missing. Put your Supabase connection string in the .env file (see README).');
@@ -28,13 +29,14 @@ db.tx = async (fn) => {
   finally { c.release(); }
 };
 
-const TABLES = ['classes', 'users', 'students', 'results', 'attendance', 'fee_entries', 'news', 'applications', 'messages'];
+const TABLES = ['classes', 'users', 'students', 'results', 'attendance', 'fee_entries', 'news', 'applications', 'messages',
+  'suppliers', 'purchases', 'store_items', 'store_moves', 'visitors', 'incidents', 'staff_attendance', 'audit_log'];
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS classes (
   id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT UNIQUE NOT NULL, sort INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, phone TEXT UNIQUE,
-  role TEXT NOT NULL CHECK (role IN ('admin','teacher','parent')),
+  role TEXT NOT NULL,
   password_hash TEXT NOT NULL, class_id INTEGER REFERENCES classes(id),
   active INTEGER NOT NULL DEFAULT 1, must_change INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now());
@@ -63,6 +65,43 @@ CREATE TABLE IF NOT EXISTS applications (
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT, phone TEXT, email TEXT, message TEXT NOT NULL,
   handled INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS suppliers (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT NOT NULL, contact_person TEXT, phone TEXT, email TEXT,
+  category TEXT, address TEXT, notes TEXT, active INTEGER NOT NULL DEFAULT 1, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS purchases (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, supplier_id INTEGER REFERENCES suppliers(id),
+  description TEXT NOT NULL, category TEXT NOT NULL, amount DOUBLE PRECISION NOT NULL CHECK (amount > 0),
+  status TEXT NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested','Approved','Rejected','Paid','Cancelled')),
+  requested_by INTEGER REFERENCES users(id), decided_by INTEGER REFERENCES users(id), decided_at TIMESTAMPTZ, decision_note TEXT,
+  paid_by INTEGER REFERENCES users(id), paid_at TIMESTAMPTZ, pay_ref TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS store_items (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT UNIQUE NOT NULL, category TEXT NOT NULL DEFAULT 'Other',
+  unit TEXT NOT NULL DEFAULT 'pcs', quantity DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  reorder_level DOUBLE PRECISION NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS store_moves (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES store_items(id) ON DELETE CASCADE,
+  change DOUBLE PRECISION NOT NULL, reason TEXT, by_user INTEGER REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS visitors (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT NOT NULL, phone TEXT, purpose TEXT NOT NULL, visiting TEXT,
+  time_in TIMESTAMPTZ NOT NULL DEFAULT now(), time_out TIMESTAMPTZ, recorded_by INTEGER REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS incidents (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  date TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL, action_taken TEXT,
+  reported_by INTEGER REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS staff_attendance (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('P','A','L','V')), UNIQUE (user_id, date));
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id INTEGER, user_name TEXT, role TEXT, action TEXT NOT NULL,
+  detail TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+`;
+
+// Safe to run on every start: widens the role list and adds columns on databases made by an earlier version.
+const roleList = Object.keys(ROLES).map((r) => `'${r}'`).join(',');
+const MIGRATE = `
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN (${roleList}));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS job_title TEXT;
 `;
 
 // Phone numbers are stored as 2547XXXXXXXX so "0712 345 678" and "+254712345678" match.
@@ -88,6 +127,7 @@ const subjectsFor = (className) => school.subjects[bandFor(className)];
 // Runs once at start-up: creates tables, classes and the first administrator.
 async function init() {
   await pool.query(SCHEMA);
+  await pool.query(MIGRATE);
   // Supabase exposes public tables through its own REST API. Row Level Security with no policies
   // blocks that route completely. This server connects as the database owner, so it is not affected.
   for (const t of TABLES) await pool.query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);

@@ -33,14 +33,34 @@ git push -u origin main
 ```
 `.gitignore` already keeps `node_modules`, `.env` and the `data` folder (the database) out of GitHub.
 
-## What is in it
+## Accounts and roles
 
-| Who | What they can do |
+| Role | What they do in the system |
 | --- | --- |
-| Visitors | Read about the school, apply online, send messages, see news |
-| Administrator | Students, teachers and parent accounts, admissions, messages, fees and payments, news |
-| Teacher | Class list, daily attendance, marks per subject and test (CBC levels EE, ME, AE, BE) |
-| Parent | Own children only: marks, attendance, fee balance and statement, notices |
+| Administrator | Looks after the system. Creates every kind of account and can see and do everything. |
+| Director | Sees reports, finances, suppliers and the activity log. Approves purchases. |
+| Manager | Runs operations: creates teacher, support staff and parent accounts, manages suppliers, store, visitors and staff attendance, approves purchases. |
+| Principal | Sees students, staff, money and discipline. Works across every class. |
+| Head teacher | Manages students, admissions, notices and discipline. Works across every class. |
+| Deputy head teacher | Discipline, attendance, visitors and notices. Works across every class. |
+| Bursar | Records fee payments, pays approved purchases, keeps supplier and store records. |
+| Teacher | Own class only: attendance, marks and discipline reports. |
+| Support staff | Security, kitchen and others: notices, visitor book and store use. |
+| Parent | Own children only: marks, attendance, fees and notices. |
+
+The full permission table is in the portal under Roles. To change who can do what, edit `server/permissions.js`.
+Only the Administrator can create Director, Manager, Principal, Head teacher, Deputy, Bursar and Administrator accounts.
+
+## Modules
+
+Students, admissions, fees and payments, class attendance, marks (CBC levels), notices, suppliers, purchase requests
+(requested, approved by a different person, then paid by the bursar), store stock with low-stock warnings, visitor book,
+discipline records, staff attendance, finance summary, and an activity log of who did what.
+
+The database upgrades itself when the server starts, so an existing Supabase database keeps all its data.
+
+Demo accounts (after `npm run seed:demo`, password `Demo1234!` for all): director@demo.bema, manager@demo.bema, principal@demo.bema,
+head@demo.bema, deputy@demo.bema, bursar@demo.bema, teacher4@demo.bema, security@demo.bema, cook@demo.bema, parent1@demo.bema.
 
 ## Replace before going live
 - `server/school.json`: phone, email, WhatsApp number (digits, e.g. 2547XXXXXXXX), address, class list, subjects, tests.

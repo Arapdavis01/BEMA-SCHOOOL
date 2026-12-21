@@ -23,6 +23,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/admin', require('./admin'));
 app.use('/api/staff', require('./staff'));
 app.use('/api/parent', require('./parent'));
+app.use('/api', require('./modules'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
 app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));
